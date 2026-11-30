@@ -45,13 +45,13 @@ class UpscanInitiateConnector @Inject() (
     applicationId: Long
   )(using HeaderCarrier): Future[UpscanInitiateResponse] =
     val request = UpscanInitiateRequest(
-      callbackUrl     = s"${appConfig.upscanCallbackBaseUrl}/$applicationId/upscan-callback",
+      callbackUrl     = s"${appConfig.upscanCallbackBaseUrl}/upscan-callback",
       successRedirect = redirectOnSuccess,
       errorRedirect   = redirectOnError,
       minimumFileSize = Some(appConfig.upscanMinimumFileSize),
       maximumFileSize = Some(appConfig.upscanMaximumFileSize)
     )
-
+    println(s"******** Callback URL: ${request.callbackUrl}")
     for {
       response <- httpClient
                     .post(url"$baseUrl/upscan/v2/initiate")

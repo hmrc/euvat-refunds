@@ -36,10 +36,10 @@ class UploadProgressTracker @Inject() (
     repository.insert(UploadDetails(ObjectId.get(), applicationId, fileReference, UploadStatus.InProgress))
 
   def registerUploadResult(fileReference: Reference, uploadStatus: UploadStatus)(using hc: HeaderCarrier): Future[Unit] =
-    for
+    for {
       _ <- repository.updateStatus(fileReference, uploadStatus)
       _ <- transferToObjectStore(fileReference, uploadStatus)
-    yield ()
+    } yield ()
 
   def getUploadResult(id: Long): Future[Option[UploadStatus]] =
     repository

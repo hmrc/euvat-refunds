@@ -22,12 +22,12 @@ import play.api.mvc.{Action, AnyContent, ControllerComponents}
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.connectors.upscan.UpscanInitiateConnector
-import uk.gov.hmrc.euvatrefunds.models.upscan.{Reference, UploadStatus}
+import uk.gov.hmrc.euvatrefunds.models.upscan.Reference
 import uk.gov.hmrc.euvatrefunds.services.UploadProgressTracker
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 
 import javax.inject.{Inject, Singleton}
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.ExecutionContext
 
 @Singleton
 class UpscanUploadController @Inject() (
@@ -44,6 +44,7 @@ class UpscanUploadController @Inject() (
   ): Action[AnyContent] =
     authorise.async { implicit request =>
       showResult(applicationId).flatMap { result =>
+        println(s"************ RESULT: $result")
         lazy val successRedirectUrl = appConfig.upscanSuccessRedirect + result
         lazy val errorRedirectUrl = appConfig.upscanErrorRedirect + "/error"
         println(s"******** successRedirectUrl: $successRedirectUrl")
@@ -54,40 +55,14 @@ class UpscanUploadController @Inject() (
       }
     }
 
-  def showResult(applicationId: Long): Future[String] =
-    uploadProgressTracker.getUploadResult(applicationId).map {
-      case Some(UploadStatus.UploadedSuccessfully(name, mimeType, downloadUrl, size, checksum)) =>
-        s"?applicationId=$applicationId&uploadStatus=UploadedSuccessfully:$name"
-      case Some(UploadStatus.InProgress) => s"?applicationId=$applicationId&uploadStatus=InProgress"
-      case _                             => s"?applicationId=$applicationId&uploadStatus=Failed"
-    }
+  private def showResult(applicationId: Long) = uploadProgressTracker.getUploadResult(applicationId)
+//    for uploadResult <- uploadProgressTracker.getUploadResult(applicationId) yield uploadResult match
+//      case Some(result) => Ok(result)
+//      case None         => BadRequest(s"Upload with id $applicationId not found")
 
-//    s"&status=${uploadProgressTracker.getUploadResult(applicationId)}"
-//      uploadProgressTracker.getUploadResult(applicationId).map {
-//        case Some(UploadStatus.UploadedSuccessfully(name, mimeType, downloadUrl, size, checksum)) =>
-//          Redirect(
-//            appConfig.upscanSuccessRedirect,
-//            Map(
-//              "applicationId" -> Seq(applicationId.toString),
-//              "uploadStatus"  -> Seq("UploadedSuccessfully, " + name)
-//            )
-//          )
-//        case Some(UploadStatus.InProgress) =>
-//          Redirect(
-//            appConfig.upscanSuccessRedirect,
-//            Map(
-//              "applicationId" -> Seq(applicationId.toString),
-//              "uploadStatus"  -> Seq("InProgress")
-//            )
-//          )
-//        case Some(UploadStatus.Failed) =>
-//          Redirect(
-//            appConfig.upscanSuccessRedirect,
-//            Map(
-//              "applicationId" -> Seq(applicationId.toString),
-//              "uploadStatus"  -> Seq("Failed")
-//            )
-//          )
-//        case None => BadRequest(s"Upload with id $applicationId not found")
-//      }
+//    uploadProgressTracker.getUploadResult(applicationId).map {
+//      case Some(UploadStatus.UploadedSuccessfully(name, mimeType, downloadUrl, size, checksum)) =>
+//        s"?applicationId=$applicationId&uploadStatus=UploadedSuccessfully:$name"
+//      case Some(UploadStatus.InProgress) => s"?applicationId=$applicationId&uploadStatus=InProgress"
+//      case _                             => s"?applicationId=$applicationId&uploadStatus=Failed"
 //    }
