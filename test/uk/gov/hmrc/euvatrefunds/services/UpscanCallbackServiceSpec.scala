@@ -18,23 +18,37 @@ package uk.gov.hmrc.euvatrefunds.services
 
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{never, reset, verify, when}
+import org.mockito.Mockito.{never, reset, verify, verifyNoInteractions, when}
 import org.scalatest.BeforeAndAfterEach
+import org.scalatest.OptionValues.convertOptionToValuable
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar
+import uk.gov.hmrc.euvatrefunds.connectors.UpscanDownloadConnector
 import uk.gov.hmrc.euvatrefunds.models.upload.*
 import uk.gov.hmrc.euvatrefunds.repositories.UploadRepository
 
 import java.time.{Clock, Instant, ZoneOffset}
-import scala.concurrent.ExecutionContext.Implicits.global
-import scala.concurrent.Future
+import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.duration.*
 
 class UpscanCallbackServiceSpec extends AnyWordSpec with Matchers with ScalaFutures with MockitoSugar with BeforeAndAfterEach:
 
+  implicit private val ec: ExecutionContext =
+    ExecutionContext.global
+
+  override implicit val patienceConfig: PatienceConfig =
+    PatienceConfig(
+      timeout  = 5.seconds,
+      interval = 50.millis
+    )
+
   private val repository =
     mock[UploadRepository]
+
+  private val upscanDownloadConnector =
+    mock[UpscanDownloadConnector]
 
   private val uploadId =
     "upload-id-123"
@@ -60,6 +74,9 @@ class UpscanCallbackServiceSpec extends AnyWordSpec with Matchers with ScalaFutu
   private val callbackHandledAt =
     Instant.parse("2026-01-01T10:05:00Z")
 
+  private val fileContent =
+    Array[Byte](1, 2, 3, 4, 5)
+
   private val fields =
     Map(
       "key"    -> reference,
@@ -74,8 +91,9 @@ class UpscanCallbackServiceSpec extends AnyWordSpec with Matchers with ScalaFutu
 
   private val service =
     new UpscanCallbackServiceImpl(
-      repository = repository,
-      clock      = clock
+      repository              = repository,
+      upscanDownloadConnector = upscanDownloadConnector,
+      clock                   = clock
     )
 
   private val awaitingUpload =
@@ -90,6 +108,7 @@ class UpscanCallbackServiceSpec extends AnyWordSpec with Matchers with ScalaFutu
       downloadUrl       = None,
       uploadDetails     = None,
       failureDetails    = None,
+      fileContent       = None,
       createdAt         = createdAt,
       updatedAt         = createdAt
     )
@@ -124,9 +143,54 @@ class UpscanCallbackServiceSpec extends AnyWordSpec with Matchers with ScalaFutu
 
   override protected def beforeEach(): Unit =
     super.beforeEach()
-    reset(repository)
 
-  "handleCallback" should {
+    reset(
+      repository,
+      upscanDownloadConnector
+    )
+
+  private def stubAwaitingUploadFound(): Unit =
+    when(
+      repository.findByReference(
+        applicationId,
+        reference
+      )
+    ).thenReturn(
+      Future.successful(
+        Some(awaitingUpload)
+      )
+    )
+
+  private def stubSuccessfulDownload(): Unit =
+    when(
+      upscanDownloadConnector.download(downloadUrl)
+    ).thenReturn(
+      Future.successful(fileContent)
+    )
+
+  private def stubSuccessfulUpdate(): Unit =
+    when(
+      repository.updateAwaitingUpload(
+        any[UploadRecord]
+      )
+    ).thenReturn(
+      Future.successful(true)
+    )
+
+  private def captureStoredUpload(): UploadRecord =
+    val captor =
+      ArgumentCaptor.forClass(
+        classOf[UploadRecord]
+      )
+
+    verify(repository)
+      .updateAwaitingUpload(
+        captor.capture()
+      )
+
+    captor.getValue
+
+  "UpscanCallbackService.handleCallback" should {
 
     "return StaleReference when no upload exists for the application and reference" in {
       when(
@@ -134,25 +198,38 @@ class UpscanCallbackServiceSpec extends AnyWordSpec with Matchers with ScalaFutu
           applicationId,
           reference
         )
-      ).thenReturn(Future.successful(None))
+      ).thenReturn(
+        Future.successful(None)
+      )
 
       val result =
         service
-          .handleCallback(applicationId, readyCallback)
+          .handleCallback(
+            applicationId,
+            readyCallback
+          )
           .futureValue
 
-      result shouldBe UpscanCallbackResult.StaleReference
+      result shouldBe
+        UpscanCallbackResult.StaleReference
 
-      verify(repository).findByReference(
-        applicationId,
-        reference
+      verify(repository)
+        .findByReference(
+          applicationId,
+          reference
+        )
+
+      verifyNoInteractions(
+        upscanDownloadConnector
       )
 
       verify(repository, never())
-        .updateAwaitingUpload(any[UploadRecord])
+        .updateAwaitingUpload(
+          any[UploadRecord]
+        )
     }
 
-    "look up the upload using the callback reference" in {
+    "look up the upload using the reference supplied by the callback" in {
       val callbackReference =
         "another-reference"
 
@@ -166,240 +243,300 @@ class UpscanCallbackServiceSpec extends AnyWordSpec with Matchers with ScalaFutu
           applicationId,
           callbackReference
         )
-      ).thenReturn(Future.successful(None))
+      ).thenReturn(
+        Future.successful(None)
+      )
 
       val result =
         service
-          .handleCallback(applicationId, callback)
+          .handleCallback(
+            applicationId,
+            callback
+          )
           .futureValue
 
-      result shouldBe UpscanCallbackResult.StaleReference
+      result shouldBe
+        UpscanCallbackResult.StaleReference
 
-      verify(repository).findByReference(
-        applicationId,
-        callbackReference
+      verify(repository)
+        .findByReference(
+          applicationId,
+          callbackReference
+        )
+
+      verifyNoInteractions(
+        upscanDownloadConnector
       )
 
       verify(repository, never())
-        .updateAwaitingUpload(any[UploadRecord])
-    }
-
-    "change an awaiting upload to Ready for a valid READY callback" in {
-      when(
-        repository.findByReference(
-          applicationId,
-          reference
-        )
-      ).thenReturn(Future.successful(Some(awaitingUpload)))
-
-      when(
-        repository.updateAwaitingUpload(
+        .updateAwaitingUpload(
           any[UploadRecord]
         )
-      ).thenReturn(Future.successful(true))
+    }
+
+    "download the file for a valid READY callback" in {
+      stubAwaitingUploadFound()
+      stubSuccessfulDownload()
+      stubSuccessfulUpdate()
+
+      service
+        .handleCallback(
+          applicationId,
+          readyCallback
+        )
+        .futureValue shouldBe
+        UpscanCallbackResult.Accepted
+
+      verify(upscanDownloadConnector)
+        .download(downloadUrl)
+    }
+
+    "change an awaiting upload to Ready after downloading the file" in {
+      stubAwaitingUploadFound()
+      stubSuccessfulDownload()
+      stubSuccessfulUpdate()
 
       val result =
         service
-          .handleCallback(applicationId, readyCallback)
+          .handleCallback(
+            applicationId,
+            readyCallback
+          )
           .futureValue
 
-      result shouldBe UpscanCallbackResult.Accepted
+      result shouldBe
+        UpscanCallbackResult.Accepted
 
-      val uploadCaptor =
-        ArgumentCaptor.forClass(classOf[UploadRecord])
+      val stored =
+        captureStoredUpload()
 
-      verify(repository).updateAwaitingUpload(
-        uploadCaptor.capture()
-      )
+      stored.fileStatus shouldBe
+        FileStatus.Ready
 
-      uploadCaptor.getValue shouldBe awaitingUpload.copy(
-        fileStatus     = FileStatus.Ready,
-        downloadUrl    = Some(downloadUrl),
-        uploadDetails  = Some(uploadDetails),
-        failureDetails = None,
-        updatedAt      = callbackHandledAt
-      )
+      stored.downloadUrl shouldBe
+        Some(downloadUrl)
+
+      stored.uploadDetails shouldBe
+        Some(uploadDetails)
+
+      stored.failureDetails shouldBe None
+
+      stored.updatedAt shouldBe
+        callbackHandledAt
+    }
+
+    "store the downloaded file content for a READY callback" in {
+      stubAwaitingUploadFound()
+      stubSuccessfulDownload()
+      stubSuccessfulUpdate()
+
+      service
+        .handleCallback(
+          applicationId,
+          readyCallback
+        )
+        .futureValue shouldBe
+        UpscanCallbackResult.Accepted
+
+      val stored =
+        captureStoredUpload()
+
+      stored.fileContent should not be empty
+
+      stored.fileContent.value.toSeq shouldBe
+        fileContent.toSeq
     }
 
     "preserve the original upload data for a READY callback" in {
-      when(
-        repository.findByReference(
-          applicationId,
-          reference
-        )
-      ).thenReturn(Future.successful(Some(awaitingUpload)))
-
-      when(
-        repository.updateAwaitingUpload(
-          any[UploadRecord]
-        )
-      ).thenReturn(Future.successful(true))
+      stubAwaitingUploadFound()
+      stubSuccessfulDownload()
+      stubSuccessfulUpdate()
 
       service
-        .handleCallback(applicationId, readyCallback)
-        .futureValue shouldBe UpscanCallbackResult.Accepted
-
-      val uploadCaptor =
-        ArgumentCaptor.forClass(classOf[UploadRecord])
-
-      verify(repository).updateAwaitingUpload(
-        uploadCaptor.capture()
-      )
+        .handleCallback(
+          applicationId,
+          readyCallback
+        )
+        .futureValue shouldBe
+        UpscanCallbackResult.Accepted
 
       val stored =
-        uploadCaptor.getValue
+        captureStoredUpload()
 
-      stored.uploadId          shouldBe uploadId
-      stored.applicationId     shouldBe applicationId
-      stored.reference         shouldBe reference
-      stored.uploadUrl         shouldBe uploadUrl
-      stored.initiateTimestamp shouldBe createdAt
-      stored.fields            shouldBe fields
-      stored.createdAt         shouldBe createdAt
-      stored.updatedAt         shouldBe callbackHandledAt
+      stored.uploadId shouldBe
+        awaitingUpload.uploadId
+
+      stored.applicationId shouldBe
+        awaitingUpload.applicationId
+
+      stored.reference shouldBe
+        awaitingUpload.reference
+
+      stored.uploadUrl shouldBe
+        awaitingUpload.uploadUrl
+
+      stored.initiateTimestamp shouldBe
+        awaitingUpload.initiateTimestamp
+
+      stored.fields shouldBe
+        awaitingUpload.fields
+
+      stored.createdAt shouldBe
+        awaitingUpload.createdAt
+
+      stored.updatedAt shouldBe
+        callbackHandledAt
     }
 
-    "store the download URL and upload details for a READY callback" in {
-      when(
-        repository.findByReference(
-          applicationId,
-          reference
+    "not update Mongo when downloading the file fails" in {
+      val exception =
+        new RuntimeException(
+          "Unable to download file from Upscan"
         )
-      ).thenReturn(Future.successful(Some(awaitingUpload)))
+
+      stubAwaitingUploadFound()
 
       when(
-        repository.updateAwaitingUpload(
-          any[UploadRecord]
-        )
-      ).thenReturn(Future.successful(true))
-
-      service
-        .handleCallback(applicationId, readyCallback)
-        .futureValue shouldBe UpscanCallbackResult.Accepted
-
-      val uploadCaptor =
-        ArgumentCaptor.forClass(classOf[UploadRecord])
-
-      verify(repository).updateAwaitingUpload(
-        uploadCaptor.capture()
+        upscanDownloadConnector.download(downloadUrl)
+      ).thenReturn(
+        Future.failed(exception)
       )
 
-      val stored =
-        uploadCaptor.getValue
+      val thrown =
+        service
+          .handleCallback(
+            applicationId,
+            readyCallback
+          )
+          .failed
+          .futureValue
 
-      stored.fileStatus     shouldBe FileStatus.Ready
-      stored.downloadUrl    shouldBe Some(downloadUrl)
-      stored.uploadDetails  shouldBe Some(uploadDetails)
-      stored.failureDetails shouldBe None
+      thrown shouldBe exception
+
+      verify(repository, never())
+        .updateAwaitingUpload(
+          any[UploadRecord]
+        )
+    }
+
+    "not mark the upload Ready when downloading the file fails" in {
+      val exception =
+        new RuntimeException(
+          "S3 download failed"
+        )
+
+      stubAwaitingUploadFound()
+
+      when(
+        upscanDownloadConnector.download(downloadUrl)
+      ).thenReturn(
+        Future.failed(exception)
+      )
+
+      service
+        .handleCallback(
+          applicationId,
+          readyCallback
+        )
+        .failed
+        .futureValue shouldBe exception
+
+      verify(repository, never())
+        .updateAwaitingUpload(
+          any[UploadRecord]
+        )
     }
 
     "change an awaiting upload to Failed for a valid FAILED callback" in {
-      when(
-        repository.findByReference(
-          applicationId,
-          reference
-        )
-      ).thenReturn(Future.successful(Some(awaitingUpload)))
-
-      when(
-        repository.updateAwaitingUpload(
-          any[UploadRecord]
-        )
-      ).thenReturn(Future.successful(true))
+      stubAwaitingUploadFound()
+      stubSuccessfulUpdate()
 
       val result =
         service
-          .handleCallback(applicationId, failedCallback)
+          .handleCallback(
+            applicationId,
+            failedCallback
+          )
+          .futureValue
+
+      result shouldBe
+        UpscanCallbackResult.Accepted
+
+      val stored =
+        captureStoredUpload()
+
+      stored.fileStatus shouldBe
+        FileStatus.Failed
+
+      stored.downloadUrl   shouldBe None
+      stored.uploadDetails shouldBe None
+
+      stored.failureDetails shouldBe
+        Some(failureDetails)
+
+      stored.fileContent shouldBe None
+
+      stored.updatedAt shouldBe
+        callbackHandledAt
+    }
+
+    "not invoke the downloader for a FAILED callback" in {
+      stubAwaitingUploadFound()
+      stubSuccessfulUpdate()
+
+      val result =
+        service
+          .handleCallback(
+            applicationId,
+            failedCallback
+          )
           .futureValue
 
       result shouldBe UpscanCallbackResult.Accepted
 
-      val uploadCaptor =
-        ArgumentCaptor.forClass(classOf[UploadRecord])
-
-      verify(repository).updateAwaitingUpload(
-        uploadCaptor.capture()
-      )
-
-      uploadCaptor.getValue shouldBe awaitingUpload.copy(
-        fileStatus     = FileStatus.Failed,
-        downloadUrl    = None,
-        uploadDetails  = None,
-        failureDetails = Some(failureDetails),
-        updatedAt      = callbackHandledAt
+      verifyNoInteractions(
+        upscanDownloadConnector
       )
     }
 
     "preserve the original upload data for a FAILED callback" in {
-      when(
-        repository.findByReference(
-          applicationId,
-          reference
-        )
-      ).thenReturn(Future.successful(Some(awaitingUpload)))
-
-      when(
-        repository.updateAwaitingUpload(
-          any[UploadRecord]
-        )
-      ).thenReturn(Future.successful(true))
+      stubAwaitingUploadFound()
+      stubSuccessfulUpdate()
 
       service
-        .handleCallback(applicationId, failedCallback)
-        .futureValue shouldBe UpscanCallbackResult.Accepted
-
-      val uploadCaptor =
-        ArgumentCaptor.forClass(classOf[UploadRecord])
-
-      verify(repository).updateAwaitingUpload(
-        uploadCaptor.capture()
-      )
-
-      val stored =
-        uploadCaptor.getValue
-
-      stored.uploadId          shouldBe uploadId
-      stored.applicationId     shouldBe applicationId
-      stored.reference         shouldBe reference
-      stored.uploadUrl         shouldBe uploadUrl
-      stored.initiateTimestamp shouldBe createdAt
-      stored.fields            shouldBe fields
-      stored.createdAt         shouldBe createdAt
-      stored.updatedAt         shouldBe callbackHandledAt
-    }
-
-    "store failure details for a FAILED callback" in {
-      when(
-        repository.findByReference(
+        .handleCallback(
           applicationId,
-          reference
+          failedCallback
         )
-      ).thenReturn(Future.successful(Some(awaitingUpload)))
-
-      when(
-        repository.updateAwaitingUpload(
-          any[UploadRecord]
-        )
-      ).thenReturn(Future.successful(true))
-
-      service
-        .handleCallback(applicationId, failedCallback)
-        .futureValue shouldBe UpscanCallbackResult.Accepted
-
-      val uploadCaptor =
-        ArgumentCaptor.forClass(classOf[UploadRecord])
-
-      verify(repository).updateAwaitingUpload(
-        uploadCaptor.capture()
-      )
+        .futureValue shouldBe
+        UpscanCallbackResult.Accepted
 
       val stored =
-        uploadCaptor.getValue
+        captureStoredUpload()
 
-      stored.fileStatus     shouldBe FileStatus.Failed
-      stored.downloadUrl    shouldBe None
-      stored.uploadDetails  shouldBe None
-      stored.failureDetails shouldBe Some(failureDetails)
+      stored.uploadId shouldBe
+        awaitingUpload.uploadId
+
+      stored.applicationId shouldBe
+        awaitingUpload.applicationId
+
+      stored.reference shouldBe
+        awaitingUpload.reference
+
+      stored.uploadUrl shouldBe
+        awaitingUpload.uploadUrl
+
+      stored.initiateTimestamp shouldBe
+        awaitingUpload.initiateTimestamp
+
+      stored.fields shouldBe
+        awaitingUpload.fields
+
+      stored.createdAt shouldBe
+        awaitingUpload.createdAt
+
+      stored.updatedAt shouldBe
+        callbackHandledAt
     }
 
     "return MissingDownloadUrl when a READY callback has an empty download URL" in {
@@ -408,27 +545,27 @@ class UpscanCallbackServiceSpec extends AnyWordSpec with Matchers with ScalaFutu
           downloadUrl = ""
         )
 
-      when(
-        repository.findByReference(
-          applicationId,
-          reference
-        )
-      ).thenReturn(Future.successful(Some(awaitingUpload)))
+      stubAwaitingUploadFound()
 
       val result =
         service
-          .handleCallback(applicationId, callback)
+          .handleCallback(
+            applicationId,
+            callback
+          )
           .futureValue
 
-      result shouldBe UpscanCallbackResult.MissingDownloadUrl
+      result shouldBe
+        UpscanCallbackResult.MissingDownloadUrl
 
-      verify(repository).findByReference(
-        applicationId,
-        reference
+      verifyNoInteractions(
+        upscanDownloadConnector
       )
 
       verify(repository, never())
-        .updateAwaitingUpload(any[UploadRecord])
+        .updateAwaitingUpload(
+          any[UploadRecord]
+        )
     }
 
     "return MissingDownloadUrl when a READY callback has a blank download URL" in {
@@ -437,27 +574,27 @@ class UpscanCallbackServiceSpec extends AnyWordSpec with Matchers with ScalaFutu
           downloadUrl = "   "
         )
 
-      when(
-        repository.findByReference(
-          applicationId,
-          reference
-        )
-      ).thenReturn(Future.successful(Some(awaitingUpload)))
+      stubAwaitingUploadFound()
 
       val result =
         service
-          .handleCallback(applicationId, callback)
+          .handleCallback(
+            applicationId,
+            callback
+          )
           .futureValue
 
-      result shouldBe UpscanCallbackResult.MissingDownloadUrl
+      result shouldBe
+        UpscanCallbackResult.MissingDownloadUrl
 
-      verify(repository).findByReference(
-        applicationId,
-        reference
+      verifyNoInteractions(
+        upscanDownloadConnector
       )
 
       verify(repository, never())
-        .updateAwaitingUpload(any[UploadRecord])
+        .updateAwaitingUpload(
+          any[UploadRecord]
+        )
     }
 
     "return AlreadyHandled when the stored upload is already Ready" in {
@@ -467,6 +604,7 @@ class UpscanCallbackServiceSpec extends AnyWordSpec with Matchers with ScalaFutu
           downloadUrl    = Some(downloadUrl),
           uploadDetails  = Some(uploadDetails),
           failureDetails = None,
+          fileContent    = Some(fileContent),
           updatedAt      = callbackHandledAt
         )
 
@@ -475,22 +613,31 @@ class UpscanCallbackServiceSpec extends AnyWordSpec with Matchers with ScalaFutu
           applicationId,
           reference
         )
-      ).thenReturn(Future.successful(Some(storedReady)))
+      ).thenReturn(
+        Future.successful(
+          Some(storedReady)
+        )
+      )
 
       val result =
         service
-          .handleCallback(applicationId, readyCallback)
+          .handleCallback(
+            applicationId,
+            readyCallback
+          )
           .futureValue
 
-      result shouldBe UpscanCallbackResult.AlreadyHandled
+      result shouldBe
+        UpscanCallbackResult.AlreadyHandled
 
-      verify(repository).findByReference(
-        applicationId,
-        reference
+      verifyNoInteractions(
+        upscanDownloadConnector
       )
 
       verify(repository, never())
-        .updateAwaitingUpload(any[UploadRecord])
+        .updateAwaitingUpload(
+          any[UploadRecord]
+        )
     }
 
     "return AlreadyHandled when the stored upload is already Failed" in {
@@ -500,6 +647,7 @@ class UpscanCallbackServiceSpec extends AnyWordSpec with Matchers with ScalaFutu
           downloadUrl    = None,
           uploadDetails  = None,
           failureDetails = Some(failureDetails),
+          fileContent    = None,
           updatedAt      = callbackHandledAt
         )
 
@@ -508,96 +656,194 @@ class UpscanCallbackServiceSpec extends AnyWordSpec with Matchers with ScalaFutu
           applicationId,
           reference
         )
-      ).thenReturn(Future.successful(Some(storedFailed)))
+      ).thenReturn(
+        Future.successful(
+          Some(storedFailed)
+        )
+      )
 
       val result =
         service
-          .handleCallback(applicationId, failedCallback)
+          .handleCallback(
+            applicationId,
+            failedCallback
+          )
           .futureValue
 
-      result shouldBe UpscanCallbackResult.AlreadyHandled
+      result shouldBe
+        UpscanCallbackResult.AlreadyHandled
 
-      verify(repository).findByReference(
-        applicationId,
-        reference
+      verifyNoInteractions(
+        upscanDownloadConnector
       )
 
       verify(repository, never())
-        .updateAwaitingUpload(any[UploadRecord])
+        .updateAwaitingUpload(
+          any[UploadRecord]
+        )
     }
 
-    "return AlreadyHandled when another callback wins the atomic repository update" in {
-      when(
-        repository.findByReference(
-          applicationId,
-          reference
-        )
-      ).thenReturn(Future.successful(Some(awaitingUpload)))
+    "return AlreadyHandled when another callback wins the atomic Ready update" in {
+      stubAwaitingUploadFound()
+      stubSuccessfulDownload()
 
       when(
         repository.updateAwaitingUpload(
           any[UploadRecord]
         )
-      ).thenReturn(Future.successful(false))
+      ).thenReturn(
+        Future.successful(false)
+      )
 
       val result =
         service
-          .handleCallback(applicationId, readyCallback)
+          .handleCallback(
+            applicationId,
+            readyCallback
+          )
           .futureValue
 
-      result shouldBe UpscanCallbackResult.AlreadyHandled
+      result shouldBe
+        UpscanCallbackResult.AlreadyHandled
 
-      verify(repository).updateAwaitingUpload(
-        any[UploadRecord]
+      verify(upscanDownloadConnector)
+        .download(downloadUrl)
+
+      verify(repository)
+        .updateAwaitingUpload(
+          any[UploadRecord]
+        )
+    }
+
+    "return AlreadyHandled when another callback wins the atomic Failed update" in {
+      stubAwaitingUploadFound()
+
+      when(
+        repository.updateAwaitingUpload(
+          any[UploadRecord]
+        )
+      ).thenReturn(
+        Future.successful(false)
       )
+
+      val result =
+        service
+          .handleCallback(
+            applicationId,
+            failedCallback
+          )
+          .futureValue
+
+      result shouldBe
+        UpscanCallbackResult.AlreadyHandled
+
+      verifyNoInteractions(
+        upscanDownloadConnector
+      )
+
+      verify(repository)
+        .updateAwaitingUpload(
+          any[UploadRecord]
+        )
     }
 
     "propagate a failure from findByReference" in {
       val exception =
-        new RuntimeException("Mongo lookup error")
+        new RuntimeException(
+          "Mongo lookup error"
+        )
 
       when(
         repository.findByReference(
           applicationId,
           reference
         )
-      ).thenReturn(Future.failed(exception))
+      ).thenReturn(
+        Future.failed(exception)
+      )
 
       val thrown =
         service
-          .handleCallback(applicationId, readyCallback)
+          .handleCallback(
+            applicationId,
+            readyCallback
+          )
           .failed
           .futureValue
 
       thrown shouldBe exception
 
+      verifyNoInteractions(
+        upscanDownloadConnector
+      )
+
       verify(repository, never())
-        .updateAwaitingUpload(any[UploadRecord])
+        .updateAwaitingUpload(
+          any[UploadRecord]
+        )
     }
 
-    "propagate a failure from updateAwaitingUpload" in {
+    "propagate a failure from updateAwaitingUpload after a successful download" in {
       val exception =
-        new RuntimeException("Mongo update error")
-
-      when(
-        repository.findByReference(
-          applicationId,
-          reference
+        new RuntimeException(
+          "Mongo update error"
         )
-      ).thenReturn(Future.successful(Some(awaitingUpload)))
+
+      stubAwaitingUploadFound()
+      stubSuccessfulDownload()
 
       when(
         repository.updateAwaitingUpload(
           any[UploadRecord]
         )
-      ).thenReturn(Future.failed(exception))
+      ).thenReturn(
+        Future.failed(exception)
+      )
 
       val thrown =
         service
-          .handleCallback(applicationId, readyCallback)
+          .handleCallback(
+            applicationId,
+            readyCallback
+          )
           .failed
           .futureValue
 
       thrown shouldBe exception
+
+      verify(upscanDownloadConnector)
+        .download(downloadUrl)
+    }
+
+    "propagate a failure from updateAwaitingUpload for a FAILED callback" in {
+      val exception =
+        new RuntimeException(
+          "Mongo update error"
+        )
+
+      stubAwaitingUploadFound()
+
+      when(
+        repository.updateAwaitingUpload(
+          any[UploadRecord]
+        )
+      ).thenReturn(
+        Future.failed(exception)
+      )
+
+      val thrown =
+        service
+          .handleCallback(
+            applicationId,
+            failedCallback
+          )
+          .failed
+          .futureValue
+
+      thrown shouldBe exception
+
+      verifyNoInteractions(
+        upscanDownloadConnector
+      )
     }
   }

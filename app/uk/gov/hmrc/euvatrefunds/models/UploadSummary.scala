@@ -23,6 +23,7 @@ final case class UploadSummary(
   uploadId: String,
   reference: String,
   fileStatus: FileStatus,
+  fileName: Option[String],
   uploadUrl: String,
   fields: Option[Map[String, String]] = None
 )

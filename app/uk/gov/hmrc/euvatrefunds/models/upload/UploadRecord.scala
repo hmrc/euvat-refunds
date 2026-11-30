@@ -33,6 +33,7 @@ final case class UploadRecord(
   downloadUrl: Option[String],
   uploadDetails: Option[UploadDetails],
   failureDetails: Option[FailureDetails],
+  fileContent: Option[Array[Byte]],
   createdAt: Instant,
   updatedAt: Instant
 )
@@ -53,6 +54,7 @@ object UploadRecord:
       (__ \ "downloadUrl").formatNullable[String] and
       (__ \ "uploadDetails").formatNullable[UploadDetails] and
       (__ \ "failureDetails").formatNullable[FailureDetails] and
+      (__ \ "fileContent").formatNullable[Array[Byte]] and
       (__ \ "createdAt").format[Instant] and
       (__ \ "updatedAt").format[Instant]
   )(UploadRecord.apply, Tuple.fromProductTyped)

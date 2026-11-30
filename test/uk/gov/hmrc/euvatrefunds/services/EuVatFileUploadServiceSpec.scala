@@ -16,19 +16,24 @@
 
 package uk.gov.hmrc.euvatrefunds.services
 
-import org.mockito.ArgumentMatchers.eq as mockitoEq
-import org.mockito.Mockito.{reset, when}
+import org.mockito.ArgumentCaptor
+import org.mockito.ArgumentMatchers.{any, eq as mockitoEq}
+import org.mockito.Mockito.*
 import org.scalatest.BeforeAndAfterEach
+import org.scalatest.OptionValues.convertOptionToValuable
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar
 import uk.gov.hmrc.euvatrefunds.models.UploadSummary
-import uk.gov.hmrc.euvatrefunds.models.responses.UploadSummaryResponse
-import uk.gov.hmrc.euvatrefunds.models.upload.{FileStatus, UploadRecord}
+import uk.gov.hmrc.euvatrefunds.models.requests.{AddAttachmentRequest, CompleteUploadRequest}
+import uk.gov.hmrc.euvatrefunds.models.responses.{AddAttachmentResponse, UploadStatusResponse, UploadSummaryResponse}
+import uk.gov.hmrc.euvatrefunds.models.upload.*
 import uk.gov.hmrc.euvatrefunds.repositories.UploadRepository
+import uk.gov.hmrc.http.HeaderCarrier
 
 import java.time.Instant
+import scala.concurrent.duration.*
 import scala.concurrent.{ExecutionContext, Future}
 
 class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoSugar with ScalaFutures with BeforeAndAfterEach:
@@ -36,11 +41,26 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
   implicit private val ec: ExecutionContext =
     ExecutionContext.global
 
+  implicit private val hc: HeaderCarrier =
+    HeaderCarrier()
+
+  override implicit val patienceConfig: PatienceConfig =
+    PatienceConfig(
+      timeout  = 5.seconds,
+      interval = 50.millis
+    )
+
   private val repository =
     mock[UploadRepository]
 
+  private val euVatCandeService =
+    mock[EuVatCandeService]
+
   private val service =
-    new EuVatFileUploadService(repository)
+    new EuVatFileUploadService(
+      repository        = repository,
+      euVatCandeService = euVatCandeService
+    )
 
   private val applicationId =
     1234L
@@ -48,11 +68,17 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
   private val timestamp =
     Instant.parse("2026-11-24T10:00:00Z")
 
+  private val uploadTimestamp =
+    Instant.parse("2026-11-24T10:05:00Z")
+
   private val reference =
     "f5da5578-8393-4cd1-be0e-d8ef1b78d8e7"
 
   private val uploadUrl =
     "https://xxxx/upscan-upload-proxy/bucketName"
+
+  private val downloadUrl =
+    "https://example.com/download"
 
   private val fields =
     Map(
@@ -60,7 +86,25 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       "x-amz-signature" -> "xxxx"
     )
 
-  private val storedUpload =
+  private val fileContent =
+    Array[Byte](1, 2, 3, 4, 5)
+
+  private val uploadDetails =
+    UploadDetails(
+      fileName        = "invoice.pdf",
+      fileMimeType    = "application/pdf",
+      uploadTimestamp = uploadTimestamp,
+      checksum        = "396f101dd52e8b2ace0dcf5ed09b1d1f030e608938510ce46e7a5c7a4e775100",
+      size            = 139886L
+    )
+
+  private val failureDetails =
+    FailureDetails(
+      failureReason = FailureReason.Rejected,
+      message       = "MIME type is not allowed"
+    )
+
+  private val awaitingUpload =
     UploadRecord(
       uploadId          = "upload-1",
       applicationId     = applicationId,
@@ -72,34 +116,114 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       downloadUrl       = None,
       uploadDetails     = None,
       failureDetails    = None,
+      fileContent       = None,
       createdAt         = timestamp,
       updatedAt         = timestamp
     )
 
-  private val expectedSummary =
+  private val readyUpload =
+    awaitingUpload.copy(
+      fileStatus     = FileStatus.Ready,
+      downloadUrl    = Some(downloadUrl),
+      uploadDetails  = Some(uploadDetails),
+      failureDetails = None,
+      fileContent    = Some(fileContent)
+    )
+
+  private val failedUpload =
+    awaitingUpload.copy(
+      fileStatus     = FileStatus.Failed,
+      downloadUrl    = None,
+      uploadDetails  = None,
+      failureDetails = Some(failureDetails),
+      fileContent    = None
+    )
+
+  private val expectedAwaitingSummary =
     UploadSummary(
-      uploadId   = "upload-1",
-      reference  = reference,
+      uploadId   = awaitingUpload.uploadId,
+      reference  = awaitingUpload.reference,
       fileStatus = FileStatus.AwaitingUpload,
       uploadUrl  = uploadUrl,
-      fields     = Some(fields)
+      fields     = Some(fields),
+      fileName   = None
+    )
+
+  private val completeUploadRequest =
+    CompleteUploadRequest(
+      fileDescription      = Some("Supporting invoice"),
+      updateSequenceNumber = 1
+    )
+
+  private val addAttachmentResponse =
+    AddAttachmentResponse(
+      attachmentNumber     = 4,
+      updateSequenceNumber = 2
     )
 
   override protected def beforeEach(): Unit =
     super.beforeEach()
-    reset(repository)
+
+    reset(
+      repository,
+      euVatCandeService
+    )
+
+  private def stubReadyUpload(
+    upload: UploadRecord = readyUpload
+  ): Unit =
+    when(
+      repository.find(upload.uploadId)
+    ).thenReturn(
+      Future.successful(Some(upload))
+    )
+
+  private def stubSuccessfulAddAttachment(): Unit =
+    when(
+      euVatCandeService.addAttachment(
+        any[AddAttachmentRequest]
+      )(
+        any[HeaderCarrier]
+      )
+    ).thenReturn(
+      Future.successful(addAttachmentResponse)
+    )
+
+  private def stubSuccessfulCleanup(
+    uploadId: String = readyUpload.uploadId
+  ): Unit =
+    when(
+      repository.deleteFileContent(uploadId)
+    ).thenReturn(
+      Future.successful(true)
+    )
+
+  private def captureAddAttachmentRequest(): AddAttachmentRequest =
+    val captor =
+      ArgumentCaptor.forClass(
+        classOf[AddAttachmentRequest]
+      )
+
+    verify(euVatCandeService)
+      .addAttachment(
+        captor.capture()
+      )(
+        any[HeaderCarrier]
+      )
+
+    captor.getValue
 
   "EuVatFileUploadService.getUploadSummary" should {
 
     "return every upload for the application as a summary" in {
       val secondUpload =
-        storedUpload.copy(
+        awaitingUpload.copy(
           uploadId  = "upload-2",
           reference = "ref-2"
         )
 
       val secondSummary =
-        expectedSummary.copy(
+        expectedAwaitingSummary.copy(
           uploadId  = "upload-2",
           reference = "ref-2"
         )
@@ -111,7 +235,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       ).thenReturn(
         Future.successful(
           Seq(
-            storedUpload,
+            awaitingUpload,
             secondUpload
           )
         )
@@ -126,7 +250,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
         UploadSummaryResponse(
           applicationId = applicationId,
           uploads = Seq(
-            expectedSummary,
+            expectedAwaitingSummary,
             secondSummary
           )
         )
@@ -134,18 +258,16 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
     }
 
     "include uploads regardless of their file status" in {
-      val readyUpload =
-        storedUpload.copy(
-          uploadId   = "upload-2",
-          reference  = "ref-ready",
-          fileStatus = FileStatus.Ready
+      val ready =
+        readyUpload.copy(
+          uploadId  = "upload-ready",
+          reference = "ref-ready"
         )
 
-      val failedUpload =
-        storedUpload.copy(
-          uploadId   = "upload-3",
-          reference  = "ref-failed",
-          fileStatus = FileStatus.Failed
+      val failed =
+        failedUpload.copy(
+          uploadId  = "upload-failed",
+          reference = "ref-failed"
         )
 
       when(
@@ -155,9 +277,9 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       ).thenReturn(
         Future.successful(
           Seq(
-            storedUpload,
-            readyUpload,
-            failedUpload
+            awaitingUpload,
+            ready,
+            failed
           )
         )
       )
@@ -171,20 +293,63 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
         UploadSummaryResponse(
           applicationId = applicationId,
           uploads = Seq(
-            expectedSummary,
-            expectedSummary.copy(
-              uploadId   = "upload-2",
+            expectedAwaitingSummary,
+            expectedAwaitingSummary.copy(
+              uploadId   = "upload-ready",
               reference  = "ref-ready",
-              fileStatus = FileStatus.Ready
+              fileStatus = FileStatus.Ready,
+              fileName   = Some("invoice.pdf")
             ),
-            expectedSummary.copy(
-              uploadId   = "upload-3",
+            expectedAwaitingSummary.copy(
+              uploadId   = "upload-failed",
               reference  = "ref-failed",
               fileStatus = FileStatus.Failed
             )
           )
         )
       )
+    }
+
+    "include the filename for a Ready upload" in {
+      when(
+        repository.findAll(applicationId)
+      ).thenReturn(
+        Future.successful(
+          Seq(readyUpload)
+        )
+      )
+
+      val response =
+        service
+          .getUploadSummary(applicationId)
+          .futureValue
+          .value
+
+      response.uploads should have size 1
+
+      response.uploads.head.fileStatus shouldBe
+        FileStatus.Ready
+
+      response.uploads.head.fileName shouldBe
+        Some("invoice.pdf")
+    }
+
+    "not include a filename when upload details are unavailable" in {
+      when(
+        repository.findAll(applicationId)
+      ).thenReturn(
+        Future.successful(
+          Seq(awaitingUpload)
+        )
+      )
+
+      val response =
+        service
+          .getUploadSummary(applicationId)
+          .futureValue
+          .value
+
+      response.uploads.head.fileName shouldBe None
     }
 
     "return None when the application has no uploads" in {
@@ -196,17 +361,16 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
         Future.successful(Seq.empty)
       )
 
-      val result =
-        service
-          .getUploadSummary(applicationId)
-          .futureValue
-
-      result shouldBe None
+      service
+        .getUploadSummary(applicationId)
+        .futureValue shouldBe None
     }
 
     "propagate an error from the repository" in {
       val exception =
-        new RuntimeException("Repository error")
+        new RuntimeException(
+          "Repository error"
+        )
 
       when(
         repository.findAll(
@@ -223,5 +387,835 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
           .futureValue
 
       thrown shouldBe exception
+    }
+  }
+
+  "EuVatFileUploadService.getUploadStatus" should {
+
+    "return AwaitingUpload status without file details" in {
+      when(
+        repository.find(awaitingUpload.uploadId)
+      ).thenReturn(
+        Future.successful(
+          Some(awaitingUpload)
+        )
+      )
+
+      val result =
+        service
+          .getUploadStatus(awaitingUpload.uploadId)
+          .futureValue
+
+      result shouldBe Some(
+        UploadStatusResponse(
+          fileStatus     = FileStatus.AwaitingUpload,
+          fileName       = None,
+          fileMimeType   = None,
+          fileSize       = None,
+          failureDetails = None
+        )
+      )
+    }
+
+    "return Ready status with file details" in {
+      when(
+        repository.find(readyUpload.uploadId)
+      ).thenReturn(
+        Future.successful(
+          Some(readyUpload)
+        )
+      )
+
+      val result =
+        service
+          .getUploadStatus(readyUpload.uploadId)
+          .futureValue
+
+      result shouldBe Some(
+        UploadStatusResponse(
+          fileStatus     = FileStatus.Ready,
+          fileName       = Some("invoice.pdf"),
+          fileMimeType   = Some("application/pdf"),
+          fileSize       = Some(139886L),
+          failureDetails = None
+        )
+      )
+    }
+
+    "return Failed status with failure details" in {
+      when(
+        repository.find(failedUpload.uploadId)
+      ).thenReturn(
+        Future.successful(
+          Some(failedUpload)
+        )
+      )
+
+      val result =
+        service
+          .getUploadStatus(failedUpload.uploadId)
+          .futureValue
+
+      result shouldBe Some(
+        UploadStatusResponse(
+          fileStatus     = FileStatus.Failed,
+          fileName       = None,
+          fileMimeType   = None,
+          fileSize       = None,
+          failureDetails = Some(failureDetails)
+        )
+      )
+    }
+
+    "return None when the upload does not exist" in {
+      when(repository.find("unknown-upload"))
+        .thenReturn(Future.successful(None))
+
+      service
+        .getUploadStatus("unknown-upload")
+        .futureValue shouldBe None
+    }
+
+    "propagate a repository failure" in {
+      val exception =
+        new RuntimeException(
+          "Mongo lookup failed"
+        )
+
+      when(
+        repository.find(awaitingUpload.uploadId)
+      ).thenReturn(
+        Future.failed(exception)
+      )
+
+      val thrown =
+        service
+          .getUploadStatus(awaitingUpload.uploadId)
+          .failed
+          .futureValue
+
+      thrown shouldBe exception
+    }
+  }
+
+  "EuVatFileUploadService.addUploadedAttachment" should {
+
+    "build the Cande request from the Ready upload and additional details" in {
+      stubReadyUpload()
+      stubSuccessfulAddAttachment()
+      stubSuccessfulCleanup()
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId = applicationId,
+            uploadId      = readyUpload.uploadId,
+            request       = completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.Added(
+          addAttachmentResponse
+        )
+
+      val captured =
+        captureAddAttachmentRequest()
+
+      captured.applicationId shouldBe
+        applicationId
+
+      captured.fileName shouldBe
+        "invoice.pdf"
+
+      captured.fileType shouldBe
+        "pdf"
+
+      captured.fileDescription shouldBe
+        Some("Supporting invoice")
+
+      /*
+       * 139886 bytes rounds up to 137 KB.
+       */
+      captured.fileSize shouldBe
+        137
+
+      captured.fileContent.toSeq shouldBe
+        fileContent.toSeq
+
+      captured.updateSequenceNumber shouldBe
+        1
+    }
+
+    "pass an absent description to Cande" in {
+      val requestWithoutDescription =
+        completeUploadRequest.copy(
+          fileDescription = None
+        )
+
+      stubReadyUpload()
+      stubSuccessfulAddAttachment()
+      stubSuccessfulCleanup()
+
+      service
+        .addUploadedAttachment(
+          applicationId,
+          readyUpload.uploadId,
+          requestWithoutDescription
+        )
+        .futureValue
+
+      val captured =
+        captureAddAttachmentRequest()
+
+      captured.fileDescription shouldBe None
+    }
+
+    "remove staged file content after Cande succeeds" in {
+      stubReadyUpload()
+      stubSuccessfulAddAttachment()
+      stubSuccessfulCleanup()
+
+      service
+        .addUploadedAttachment(
+          applicationId,
+          readyUpload.uploadId,
+          completeUploadRequest
+        )
+        .futureValue
+
+      verify(repository)
+        .deleteFileContent(
+          readyUpload.uploadId
+        )
+    }
+
+    "return UploadNotFound when the upload does not exist" in {
+      when(
+        repository.find("missing-upload")
+      ).thenReturn(
+        Future.successful(None)
+      )
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            "missing-upload",
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.UploadNotFound
+
+      verifyNoInteractions(euVatCandeService)
+
+      verify(repository, never())
+        .deleteFileContent(any[String])
+    }
+
+    "return UploadDoesNotBelongToApplication when the upload belongs to another application" in {
+      val uploadForAnotherApplication =
+        readyUpload.copy(
+          applicationId = 9999L
+        )
+
+      when(
+        repository.find(
+          uploadForAnotherApplication.uploadId
+        )
+      ).thenReturn(
+        Future.successful(
+          Some(uploadForAnotherApplication)
+        )
+      )
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            uploadForAnotherApplication.uploadId,
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.UploadDoesNotBelongToApplication
+
+      verifyNoInteractions(euVatCandeService)
+
+      verify(repository, never())
+        .deleteFileContent(any[String])
+    }
+
+    "return UploadNotReady for an AwaitingUpload record" in {
+      when(
+        repository.find(awaitingUpload.uploadId)
+      ).thenReturn(
+        Future.successful(
+          Some(awaitingUpload)
+        )
+      )
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            awaitingUpload.uploadId,
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.UploadNotReady
+
+      verifyNoInteractions(euVatCandeService)
+
+      verify(repository, never())
+        .deleteFileContent(any[String])
+    }
+
+    "return UploadNotReady for a Failed record" in {
+      when(
+        repository.find(failedUpload.uploadId)
+      ).thenReturn(
+        Future.successful(
+          Some(failedUpload)
+        )
+      )
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            failedUpload.uploadId,
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.UploadNotReady
+
+      verifyNoInteractions(euVatCandeService)
+
+      verify(repository, never())
+        .deleteFileContent(any[String])
+    }
+
+    "return UploadDataMissing when a Ready upload has no upload details" in {
+      val incompleteUpload =
+        readyUpload.copy(
+          uploadDetails = None
+        )
+
+      stubReadyUpload(incompleteUpload)
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            incompleteUpload.uploadId,
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.UploadDataMissing
+
+      verifyNoInteractions(euVatCandeService)
+
+      verify(repository, never())
+        .deleteFileContent(any[String])
+    }
+
+    "return UploadDataMissing when a Ready upload has no file content" in {
+      val incompleteUpload =
+        readyUpload.copy(
+          fileContent = None
+        )
+
+      stubReadyUpload(incompleteUpload)
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            incompleteUpload.uploadId,
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.UploadDataMissing
+
+      verifyNoInteractions(euVatCandeService)
+
+      verify(repository, never())
+        .deleteFileContent(any[String])
+    }
+
+    "return InvalidFileType when the filename has an unsupported extension" in {
+      val invalidUpload =
+        readyUpload.copy(
+          uploadDetails = Some(
+            uploadDetails.copy(
+              fileName = "invoice.exe"
+            )
+          )
+        )
+
+      stubReadyUpload(invalidUpload)
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            invalidUpload.uploadId,
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.InvalidFileType
+
+      verifyNoInteractions(euVatCandeService)
+
+      verify(repository, never())
+        .deleteFileContent(any[String])
+    }
+
+    "return InvalidFileType when the filename has no extension" in {
+      val invalidUpload =
+        readyUpload.copy(
+          uploadDetails = Some(
+            uploadDetails.copy(
+              fileName = "invoice"
+            )
+          )
+        )
+
+      stubReadyUpload(invalidUpload)
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            invalidUpload.uploadId,
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.InvalidFileType
+
+      verifyNoInteractions(euVatCandeService)
+
+      verify(repository, never())
+        .deleteFileContent(any[String])
+    }
+
+    "return InvalidFileType when the filename ends with a dot" in {
+      val invalidUpload =
+        readyUpload.copy(
+          uploadDetails = Some(
+            uploadDetails.copy(
+              fileName = "invoice."
+            )
+          )
+        )
+
+      stubReadyUpload(invalidUpload)
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            invalidUpload.uploadId,
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.InvalidFileType
+
+      verifyNoInteractions(euVatCandeService)
+
+      verify(repository, never())
+        .deleteFileContent(any[String])
+    }
+
+    "convert uppercase file extensions to lowercase" in {
+      val uppercaseUpload =
+        readyUpload.copy(
+          uploadDetails = Some(
+            uploadDetails.copy(
+              fileName = "invoice.PDF"
+            )
+          )
+        )
+
+      stubReadyUpload(uppercaseUpload)
+      stubSuccessfulAddAttachment()
+      stubSuccessfulCleanup(uppercaseUpload.uploadId)
+
+      service
+        .addUploadedAttachment(
+          applicationId,
+          uppercaseUpload.uploadId,
+          completeUploadRequest
+        )
+        .futureValue
+
+      val captured =
+        captureAddAttachmentRequest()
+
+      captured.fileType shouldBe "pdf"
+    }
+
+    "support every configured file extension" in {
+      val supportedExtensions =
+        Seq(
+          "pdf",
+          "jpeg",
+          "jpg",
+          "tiff",
+          "tif",
+          "zip"
+        )
+
+      val capturedFileTypes =
+        supportedExtensions.map { extension =>
+          clearInvocations(
+            repository,
+            euVatCandeService
+          )
+
+          val upload =
+            readyUpload.copy(
+              uploadDetails = Some(
+                uploadDetails.copy(
+                  fileName = s"attachment.$extension"
+                )
+              )
+            )
+
+          stubReadyUpload(upload)
+          stubSuccessfulAddAttachment()
+          stubSuccessfulCleanup(upload.uploadId)
+
+          service
+            .addUploadedAttachment(
+              applicationId,
+              upload.uploadId,
+              completeUploadRequest
+            )
+            .futureValue
+
+          captureAddAttachmentRequest().fileType
+        }
+
+      capturedFileTypes shouldBe
+        supportedExtensions
+    }
+
+    "convert one byte to one KB" in {
+      val upload =
+        readyUpload.copy(
+          uploadDetails = Some(
+            uploadDetails.copy(
+              size = 1L
+            )
+          )
+        )
+
+      stubReadyUpload(upload)
+      stubSuccessfulAddAttachment()
+      stubSuccessfulCleanup(upload.uploadId)
+
+      service
+        .addUploadedAttachment(
+          applicationId,
+          upload.uploadId,
+          completeUploadRequest
+        )
+        .futureValue
+
+      captureAddAttachmentRequest().fileSize shouldBe 1
+    }
+
+    "convert exactly 1024 bytes to one KB" in {
+      val upload =
+        readyUpload.copy(
+          uploadDetails = Some(
+            uploadDetails.copy(
+              size = 1024L
+            )
+          )
+        )
+
+      stubReadyUpload(upload)
+      stubSuccessfulAddAttachment()
+      stubSuccessfulCleanup(upload.uploadId)
+
+      service
+        .addUploadedAttachment(
+          applicationId,
+          upload.uploadId,
+          completeUploadRequest
+        )
+        .futureValue
+
+      captureAddAttachmentRequest().fileSize shouldBe 1
+    }
+
+    "round a partial KB up to the next KB" in {
+      val upload =
+        readyUpload.copy(
+          uploadDetails = Some(
+            uploadDetails.copy(
+              size = 1025L
+            )
+          )
+        )
+
+      stubReadyUpload(upload)
+      stubSuccessfulAddAttachment()
+      stubSuccessfulCleanup(upload.uploadId)
+
+      service
+        .addUploadedAttachment(
+          applicationId,
+          upload.uploadId,
+          completeUploadRequest
+        )
+        .futureValue
+
+      captureAddAttachmentRequest().fileSize shouldBe 2
+    }
+
+    "allow a file size of exactly 9999 KB" in {
+      val upload =
+        readyUpload.copy(
+          uploadDetails = Some(
+            uploadDetails.copy(
+              size = 1024L * 9999L
+            )
+          )
+        )
+
+      stubReadyUpload(upload)
+      stubSuccessfulAddAttachment()
+      stubSuccessfulCleanup(upload.uploadId)
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            upload.uploadId,
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.Added(
+          addAttachmentResponse
+        )
+
+      captureAddAttachmentRequest().fileSize shouldBe
+        9999
+    }
+
+    "return InvalidFileSize when the rounded KB value exceeds 9999" in {
+      val upload =
+        readyUpload.copy(
+          uploadDetails = Some(
+            uploadDetails.copy(
+              size = (1024L * 9999L) + 1L
+            )
+          )
+        )
+
+      stubReadyUpload(upload)
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            upload.uploadId,
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.InvalidFileSize
+
+      verifyNoInteractions(euVatCandeService)
+
+      verify(repository, never())
+        .deleteFileContent(any[String])
+    }
+
+    "return InvalidFileSize for a negative file size" in {
+      val upload =
+        readyUpload.copy(
+          uploadDetails = Some(
+            uploadDetails.copy(
+              size = -1L
+            )
+          )
+        )
+
+      stubReadyUpload(upload)
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            upload.uploadId,
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.InvalidFileSize
+
+      verifyNoInteractions(euVatCandeService)
+
+      verify(repository, never())
+        .deleteFileContent(any[String])
+    }
+
+    "propagate a repository lookup failure" in {
+      val exception =
+        new RuntimeException(
+          "Mongo lookup failed"
+        )
+
+      when(
+        repository.find(readyUpload.uploadId)
+      ).thenReturn(
+        Future.failed(exception)
+      )
+
+      val thrown =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            readyUpload.uploadId,
+            completeUploadRequest
+          )
+          .failed
+          .futureValue
+
+      thrown shouldBe exception
+
+      verifyNoInteractions(euVatCandeService)
+
+      verify(repository, never())
+        .deleteFileContent(any[String])
+    }
+
+    "propagate a Cande failure without removing staged file content" in {
+      val exception =
+        new RuntimeException(
+          "Cande addAttachment failed"
+        )
+
+      stubReadyUpload()
+
+      when(
+        euVatCandeService.addAttachment(
+          any[AddAttachmentRequest]
+        )(
+          any[HeaderCarrier]
+        )
+      ).thenReturn(
+        Future.failed(exception)
+      )
+
+      val thrown =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            readyUpload.uploadId,
+            completeUploadRequest
+          )
+          .failed
+          .futureValue
+
+      thrown shouldBe exception
+
+      verify(repository, never())
+        .deleteFileContent(any[String])
+    }
+
+    "still return Added when deleting staged content fails after Cande succeeds" in {
+      val cleanupException =
+        new RuntimeException(
+          "Mongo cleanup failed"
+        )
+
+      stubReadyUpload()
+      stubSuccessfulAddAttachment()
+
+      when(
+        repository.deleteFileContent(
+          readyUpload.uploadId
+        )
+      ).thenReturn(
+        Future.failed(cleanupException)
+      )
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            readyUpload.uploadId,
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.Added(
+          addAttachmentResponse
+        )
+
+      verify(repository)
+        .deleteFileContent(
+          readyUpload.uploadId
+        )
+    }
+
+    "still return Added when staged content was already absent after Cande succeeds" in {
+      stubReadyUpload()
+      stubSuccessfulAddAttachment()
+
+      when(
+        repository.deleteFileContent(
+          readyUpload.uploadId
+        )
+      ).thenReturn(
+        Future.successful(false)
+      )
+
+      val result =
+        service
+          .addUploadedAttachment(
+            applicationId,
+            readyUpload.uploadId,
+            completeUploadRequest
+          )
+          .futureValue
+
+      result shouldBe
+        AddUploadedAttachmentResult.Added(
+          addAttachmentResponse
+        )
+
+      verify(repository)
+        .deleteFileContent(
+          readyUpload.uploadId
+        )
     }
   }

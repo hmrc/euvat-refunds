@@ -20,6 +20,7 @@ import com.mongodb.ErrorCategory
 import org.mongodb.scala.MongoWriteException
 import org.mongodb.scala.model.Filters.{and, equal}
 import org.mongodb.scala.model.Indexes.ascending
+import org.mongodb.scala.model.Updates.unset
 import org.mongodb.scala.model.{IndexModel, IndexOptions}
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.models.upload.{FileStatus, UploadRecord}
@@ -91,6 +92,17 @@ class UploadRepository @Inject() (
         )
       )
       .headOption()
+
+  def deleteFileContent(
+    uploadId: String
+  ): Future[Boolean] =
+    collection
+      .updateOne(
+        byUploadId(uploadId),
+        unset("fileContent")
+      )
+      .toFuture()
+      .map(_.getModifiedCount == 1)
 
   /*
    * Used when initiating an upload.

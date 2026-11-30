@@ -19,7 +19,7 @@ package uk.gov.hmrc.euvatrefunds.services
 import com.typesafe.config.ConfigFactory
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.{any, eq as mockitoEq}
-import org.mockito.Mockito.*
+import org.mockito.Mockito.{atLeastOnce, never, reset, times, verify, verifyNoInteractions, when}
 import org.scalatest.BeforeAndAfterEach
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
@@ -56,21 +56,33 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
   private val repository =
     mock[UploadRepository]
 
+  private val callbackBaseUrl =
+    "http://localhost:18502/euvat-refunds"
+
+  private val configuredSuccessRedirect =
+    "http://localhost:18501/supporting-documents/your-file"
+
+  private val configuredErrorRedirect =
+    "http://localhost:18501/supporting-documents/upload-file"
+
+  private val upscanUploadUrl =
+    "https://upscan.example/upload"
+
   private val appConfig =
     new AppConfig(
       Configuration(
         ConfigFactory.parseString(
-          """
-            |appName = euvat-refunds
-            |
-            |upscan {
-            |  callbackBaseUrl = "http://localhost:18502/euvat-refunds"
-            |  successRedirect = "http://localhost:18501/supporting-documents/your-file"
-            |  errorRedirect   = "http://localhost:18501/supporting-documents/upload-file"
-            |  minimumFileSize = 1
-            |  maximumFileSize = 5242880
-            |}
-            |""".stripMargin
+          s"""
+             |appName = euvat-refunds
+             |
+             |upscan {
+             |  callbackBaseUrl = "$callbackBaseUrl"
+             |  successRedirect = "$configuredSuccessRedirect"
+             |  errorRedirect   = "$configuredErrorRedirect"
+             |  minimumFileSize = 1
+             |  maximumFileSize = 5242880
+             |}
+             |""".stripMargin
         )
       )
     )
@@ -79,7 +91,10 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
     Instant.parse("2026-11-12T10:00:00Z")
 
   private val clock =
-    Clock.fixed(now, ZoneOffset.UTC)
+    Clock.fixed(
+      now,
+      ZoneOffset.UTC
+    )
 
   private val service =
     new CreateUploadTrackingService(
@@ -111,9 +126,9 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
 
   private val expectedUpscanRequest =
     UpscanInitiateRequest(
-      callbackUrl     = "http://localhost:18502/euvat-refunds/133/upscan-callback",
-      successRedirect = "http://localhost:18501/supporting-documents/your-file",
-      errorRedirect   = "http://localhost:18501/supporting-documents/upload-file",
+      callbackUrl     = s"$callbackBaseUrl/$applicationId/upscan-callback",
+      successRedirect = configuredSuccessRedirect,
+      errorRedirect   = configuredErrorRedirect,
       minimumFileSize = 1,
       maximumFileSize = 5242880
     )
@@ -122,15 +137,17 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
     UpscanInitiateResponse(
       reference = "ref-new",
       uploadRequest = UploadRequest(
-        href = "https://upscan.example/upload",
+        href = upscanUploadUrl,
         fields = Map(
           "key" -> "ref-new"
         )
       )
     )
 
-  // The upload ID is generated as a random UUID, so tests retrieve it
-  // from the UploadRecord passed to the repository.
+  /*
+   * The upload ID is generated as a random UUID, so tests retrieve it
+   * from the UploadRecord passed to the repository.
+   */
   private def expectedRecord(
     uploadId: String
   ): UploadRecord =
@@ -139,7 +156,7 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
       applicationId     = applicationId,
       reference         = "ref-new",
       fileStatus        = FileStatus.AwaitingUpload,
-      uploadUrl         = "https://upscan.example/upload",
+      uploadUrl         = upscanUploadUrl,
       initiateTimestamp = now,
       fields = Map(
         "key" -> "ref-new"
@@ -147,6 +164,7 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
       downloadUrl    = None,
       uploadDetails  = None,
       failureDetails = None,
+      fileContent    = None,
       createdAt      = now,
       updatedAt      = now
     )
@@ -157,7 +175,7 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
     CreateUploadTrackingResponse(
       uploadId  = uploadId,
       reference = "ref-new",
-      uploadUrl = "https://upscan.example/upload",
+      uploadUrl = upscanUploadUrl,
       fields = Map(
         "key" -> "ref-new"
       )
@@ -165,6 +183,7 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
 
   override protected def beforeEach(): Unit =
     super.beforeEach()
+
     reset(
       candeService,
       upscan,
@@ -174,7 +193,11 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
   private def applicationExists(): Unit =
     when(
       candeService
-        .getApplicationDetails(any[Long]())(any[HeaderCarrier])
+        .getApplicationDetails(
+          any[Long]()
+        )(
+          any[HeaderCarrier]
+        )
     ).thenReturn(
       Future.successful(applicationDetails)
     )
@@ -191,7 +214,9 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
     )
 
     when(
-      upscan.initiate(any[UpscanInitiateRequest]())(
+      upscan.initiate(
+        any[UpscanInitiateRequest]()
+      )(
         any[HeaderCarrier]
       )
     ).thenReturn(
@@ -209,13 +234,17 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
 
   private def storedUploads(): Seq[UploadRecord] =
     val captor =
-      ArgumentCaptor.forClass(classOf[UploadRecord])
-
-    verify(repository, atLeastOnce())
-      .replaceAwaitingUpload(
-        captor.capture(),
-        any[Option[String]]
+      ArgumentCaptor.forClass(
+        classOf[UploadRecord]
       )
+
+    verify(
+      repository,
+      atLeastOnce()
+    ).replaceAwaitingUpload(
+      captor.capture(),
+      any[Option[String]]
+    )
 
     captor.getAllValues.asScala.toSeq
 
@@ -224,7 +253,9 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
     "return ApplicationNotFound and not call Upscan when the application does not exist" in {
       when(
         candeService
-          .getApplicationDetails(any[Long]())(
+          .getApplicationDetails(
+            any[Long]()
+          )(
             any[HeaderCarrier]
           )
       ).thenReturn(
@@ -249,7 +280,7 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
       verifyNoInteractions(repository)
     }
 
-    "propagate an error and not call Upscan when the application check fails with a non-404 response" in {
+    "propagate a non-404 application lookup failure without calling Upscan or the repository" in {
       val exception =
         UpstreamErrorResponse(
           message    = "Server error",
@@ -258,7 +289,9 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
 
       when(
         candeService
-          .getApplicationDetails(any[Long]())(
+          .getApplicationDetails(
+            any[Long]()
+          )(
             any[HeaderCarrier]
           )
       ).thenReturn(
@@ -311,6 +344,27 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
       )
     }
 
+    "create an awaiting upload without callback details or file content" in {
+      uploadStartsWith(
+        inProgress = None
+      )
+
+      service
+        .createUploadTracking(applicationId)
+        .futureValue
+
+      val stored =
+        storedUploads().head
+
+      stored.fileStatus shouldBe
+        FileStatus.AwaitingUpload
+
+      stored.downloadUrl    shouldBe None
+      stored.uploadDetails  shouldBe None
+      stored.failureDetails shouldBe None
+      stored.fileContent    shouldBe None
+    }
+
     "replace the awaiting upload already in progress for the application" in {
       val inProgress =
         expectedRecord("upload-old").copy(
@@ -337,9 +391,10 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
       val stored =
         storedUploads().head
 
-      stored.uploadId     should not be "upload-old"
-      stored.reference  shouldBe "ref-new"
-      stored.fileStatus shouldBe FileStatus.AwaitingUpload
+      stored.uploadId      should not be "upload-old"
+      stored.reference   shouldBe "ref-new"
+      stored.fileStatus  shouldBe FileStatus.AwaitingUpload
+      stored.fileContent shouldBe None
     }
 
     "create a new upload ID every time an upload is initiated" in {
@@ -414,7 +469,9 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
       )
 
       when(
-        upscan.initiate(any[UpscanInitiateRequest]())(
+        upscan.initiate(
+          any[UpscanInitiateRequest]()
+        )(
           any[HeaderCarrier]
         )
       ).thenReturn(
@@ -439,7 +496,7 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
         CreateUploadTrackingResponse(
           uploadId  = "upload-other",
           reference = "ref-other",
-          uploadUrl = "https://upscan.example/upload",
+          uploadUrl = upscanUploadUrl,
           fields = Map(
             "key" -> "ref-other"
           )
@@ -461,7 +518,9 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
       )
 
       when(
-        upscan.initiate(any[UpscanInitiateRequest]())(
+        upscan.initiate(
+          any[UpscanInitiateRequest]()
+        )(
           any[HeaderCarrier]
         )
       ).thenReturn(
@@ -482,18 +541,18 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
           .createUploadTracking(applicationId)
           .futureValue
 
-      val stored =
+      val attemptedUpload =
         storedUploads().head
 
       result shouldBe Right(
-        expectedResponse(stored.uploadId)
+        expectedResponse(attemptedUpload.uploadId)
       )
 
       verify(repository, times(2))
         .findAwaitingUpload(applicationId)
     }
 
-    "propagate an Upscan initiation failure and not store an upload" in {
+    "propagate an Upscan initiation failure without storing an upload" in {
       val exception =
         UpstreamErrorResponse(
           message    = "Upscan unavailable",
@@ -509,7 +568,9 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
       )
 
       when(
-        upscan.initiate(any[UpscanInitiateRequest]())(
+        upscan.initiate(
+          any[UpscanInitiateRequest]()
+        )(
           any[HeaderCarrier]
         )
       ).thenReturn(
@@ -577,7 +638,9 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
       )
 
       when(
-        upscan.initiate(any[UpscanInitiateRequest]())(
+        upscan.initiate(
+          any[UpscanInitiateRequest]()
+        )(
           any[HeaderCarrier]
         )
       ).thenReturn(

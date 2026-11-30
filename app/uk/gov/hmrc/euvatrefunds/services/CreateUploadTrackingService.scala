@@ -157,6 +157,7 @@ class CreateUploadTrackingService @Inject() (
       downloadUrl       = None,
       uploadDetails     = None,
       failureDetails    = None,
+      fileContent       = None,
       createdAt         = initiatedAt,
       updatedAt         = initiatedAt
     )

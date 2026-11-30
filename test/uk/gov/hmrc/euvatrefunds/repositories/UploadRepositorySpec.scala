@@ -33,7 +33,6 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 import scala.concurrent.ExecutionContext
 import scala.concurrent.duration.*
-import scala.jdk.CollectionConverters.*
 
 class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures with MockitoSugar with MongoSupport with BeforeAndAfterEach:
 
@@ -82,6 +81,9 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
   private val downloadUrl =
     "https://example.com/download"
 
+  private val fileContent =
+    Array[Byte](1, 2, 3, 4, 5)
+
   private val fields =
     Map(
       "key"    -> "reference-123",
@@ -115,6 +117,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       downloadUrl       = None,
       uploadDetails     = None,
       failureDetails    = None,
+      fileContent       = None,
       createdAt         = createdAt,
       updatedAt         = createdAt
     )
@@ -135,26 +138,59 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       .toFuture()
       .futureValue
 
+  private def assertUploadEquals(
+    actual: UploadRecord,
+    expected: UploadRecord
+  ): Unit =
+    actual.copy(fileContent = None) shouldBe
+      expected.copy(fileContent = None)
+
+    actual.fileContent.map(_.toSeq) shouldBe
+      expected.fileContent.map(_.toSeq)
+
+  private def readyUpload(
+    uploadId: String = awaitingUpload.uploadId,
+    reference: String = awaitingUpload.reference
+  ): UploadRecord =
+    awaitingUpload.copy(
+      uploadId       = uploadId,
+      reference      = reference,
+      fileStatus     = FileStatus.Ready,
+      downloadUrl    = Some(downloadUrl),
+      uploadDetails  = Some(uploadDetails),
+      failureDetails = None,
+      fileContent    = Some(fileContent),
+      updatedAt      = updatedAt
+    )
+
+  private def failedUpload(
+    uploadId: String = awaitingUpload.uploadId,
+    reference: String = awaitingUpload.reference
+  ): UploadRecord =
+    awaitingUpload.copy(
+      uploadId       = uploadId,
+      reference      = reference,
+      fileStatus     = FileStatus.Failed,
+      downloadUrl    = None,
+      uploadDetails  = None,
+      failureDetails = Some(failureDetails),
+      fileContent    = None,
+      updatedAt      = updatedAt
+    )
+
   "findAll" should {
 
     "return every upload belonging to the application" in {
-      val readyUpload =
-        awaitingUpload.copy(
-          uploadId      = "upload-ready",
-          reference     = "reference-ready",
-          fileStatus    = FileStatus.Ready,
-          downloadUrl   = Some(downloadUrl),
-          uploadDetails = Some(uploadDetails),
-          updatedAt     = updatedAt
+      val ready =
+        readyUpload(
+          uploadId  = "upload-ready",
+          reference = "reference-ready"
         )
 
-      val failedUpload =
-        awaitingUpload.copy(
-          uploadId       = "upload-failed",
-          reference      = "reference-failed",
-          fileStatus     = FileStatus.Failed,
-          failureDetails = Some(failureDetails),
-          updatedAt      = updatedAt
+      val failed =
+        failedUpload(
+          uploadId  = "upload-failed",
+          reference = "reference-failed"
         )
 
       val anotherApplicationUpload =
@@ -164,16 +200,28 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
           reference     = "reference-other-application"
         )
 
-      insert(readyUpload)
-      insert(failedUpload)
+      insert(ready)
+      insert(failed)
       insert(anotherApplicationUpload)
 
-      repository
-        .findAll(applicationId)
-        .futureValue
-        .toSet shouldBe Set(
-        readyUpload,
-        failedUpload
+      val results =
+        repository
+          .findAll(applicationId)
+          .futureValue
+
+      results should have size 2
+
+      val resultsById =
+        results.map(upload => upload.uploadId -> upload).toMap
+
+      assertUploadEquals(
+        resultsById("upload-ready"),
+        ready
+      )
+
+      assertUploadEquals(
+        resultsById("upload-failed"),
+        failed
       )
     }
 
@@ -194,6 +242,29 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
         .futureValue shouldBe Some(awaitingUpload)
     }
 
+    "persist and retrieve file content for a Ready upload" in {
+      val ready =
+        readyUpload()
+
+      insert(ready)
+
+      val stored =
+        repository
+          .find(ready.uploadId)
+          .futureValue
+          .value
+
+      assertUploadEquals(
+        stored,
+        ready
+      )
+
+      stored.fileContent should not be empty
+
+      stored.fileContent.value.toSeq shouldBe
+        fileContent.toSeq
+    }
+
     "return None when the upload ID does not exist" in {
       repository
         .find("unknown-upload")
@@ -212,6 +283,27 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
           reference     = awaitingUpload.reference
         )
         .futureValue shouldBe Some(awaitingUpload)
+    }
+
+    "return a Ready upload including its file content" in {
+      val ready =
+        readyUpload()
+
+      insert(ready)
+
+      val stored =
+        repository
+          .findByReference(
+            applicationId = applicationId,
+            reference     = ready.reference
+          )
+          .futureValue
+          .value
+
+      assertUploadEquals(
+        stored,
+        ready
+      )
     }
 
     "return None when the reference belongs to another application" in {
@@ -246,27 +338,19 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
     }
 
     "ignore Ready and Failed uploads" in {
-      val readyUpload =
-        awaitingUpload.copy(
-          uploadId      = "upload-ready",
-          reference     = "reference-ready",
-          fileStatus    = FileStatus.Ready,
-          downloadUrl   = Some(downloadUrl),
-          uploadDetails = Some(uploadDetails),
-          updatedAt     = updatedAt
+      insert(
+        readyUpload(
+          uploadId  = "upload-ready",
+          reference = "reference-ready"
         )
+      )
 
-      val failedUpload =
-        awaitingUpload.copy(
-          uploadId       = "upload-failed",
-          reference      = "reference-failed",
-          fileStatus     = FileStatus.Failed,
-          failureDetails = Some(failureDetails),
-          updatedAt      = updatedAt
+      insert(
+        failedUpload(
+          uploadId  = "upload-failed",
+          reference = "reference-failed"
         )
-
-      insert(readyUpload)
-      insert(failedUpload)
+      )
 
       repository
         .findAwaitingUpload(applicationId)
@@ -338,7 +422,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
         .futureValue shouldBe Some(newUpload)
     }
 
-    "only delete the replacing upload belonging to the same application" in {
+    "only delete the replacement upload belonging to the same application" in {
       val uploadForAnotherApplication =
         awaitingUpload.copy(
           uploadId      = "upload-other",
@@ -371,18 +455,13 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
     }
 
     "reject a Ready upload" in {
-      val readyUpload =
-        awaitingUpload.copy(
-          fileStatus    = FileStatus.Ready,
-          downloadUrl   = Some(downloadUrl),
-          uploadDetails = Some(uploadDetails),
-          updatedAt     = updatedAt
-        )
+      val ready =
+        readyUpload()
 
       val thrown =
         repository
           .replaceAwaitingUpload(
-            newUpload = readyUpload,
+            newUpload = ready,
             replacing = None
           )
           .failed
@@ -399,22 +478,18 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       )
 
       repository
-        .find(readyUpload.uploadId)
+        .find(ready.uploadId)
         .futureValue shouldBe None
     }
 
     "reject a Failed upload" in {
-      val failedUpload =
-        awaitingUpload.copy(
-          fileStatus     = FileStatus.Failed,
-          failureDetails = Some(failureDetails),
-          updatedAt      = updatedAt
-        )
+      val failed =
+        failedUpload()
 
       val thrown =
         repository
           .replaceAwaitingUpload(
-            newUpload = failedUpload,
+            newUpload = failed,
             replacing = None
           )
           .failed
@@ -429,6 +504,10 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       thrown.getMessage should include(
         FileStatus.Failed.jsonValue
       )
+
+      repository
+        .find(failed.uploadId)
+        .futureValue shouldBe None
     }
 
     "return false when the upload ID already exists" in {
@@ -451,59 +530,71 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
     "atomically change an awaiting upload to Ready" in {
       insert(awaitingUpload)
 
-      val readyUpload =
-        awaitingUpload.copy(
-          fileStatus     = FileStatus.Ready,
-          downloadUrl    = Some(downloadUrl),
-          uploadDetails  = Some(uploadDetails),
-          failureDetails = None,
-          updatedAt      = updatedAt
-        )
+      val ready =
+        readyUpload()
 
       val result =
         repository
-          .updateAwaitingUpload(readyUpload)
+          .updateAwaitingUpload(ready)
           .futureValue
 
       result shouldBe true
 
+      val stored =
+        repository
+          .find(awaitingUpload.uploadId)
+          .futureValue
+          .value
+
+      assertUploadEquals(
+        stored,
+        ready
+      )
+    }
+
+    "store the downloaded file content when transitioning to Ready" in {
+      insert(awaitingUpload)
+
+      val ready =
+        readyUpload()
+
       repository
-        .find(awaitingUpload.uploadId)
-        .futureValue shouldBe Some(readyUpload)
+        .updateAwaitingUpload(ready)
+        .futureValue shouldBe true
+
+      val stored =
+        repository
+          .find(awaitingUpload.uploadId)
+          .futureValue
+          .value
+
+      stored.fileContent should not be empty
+
+      stored.fileContent.value.toSeq shouldBe
+        fileContent.toSeq
     }
 
     "atomically change an awaiting upload to Failed" in {
       insert(awaitingUpload)
 
-      val failedUpload =
-        awaitingUpload.copy(
-          fileStatus     = FileStatus.Failed,
-          downloadUrl    = None,
-          uploadDetails  = None,
-          failureDetails = Some(failureDetails),
-          updatedAt      = updatedAt
-        )
+      val failed =
+        failedUpload()
 
       val result =
         repository
-          .updateAwaitingUpload(failedUpload)
+          .updateAwaitingUpload(failed)
           .futureValue
 
       result shouldBe true
 
       repository
         .find(awaitingUpload.uploadId)
-        .futureValue shouldBe Some(failedUpload)
+        .futureValue shouldBe Some(failed)
     }
 
     "return false when the upload has already been handled" in {
       val storedReadyUpload =
-        awaitingUpload.copy(
-          fileStatus    = FileStatus.Ready,
-          downloadUrl   = Some(downloadUrl),
-          uploadDetails = Some(uploadDetails),
-          updatedAt     = updatedAt
-        )
+        readyUpload()
 
       insert(storedReadyUpload)
 
@@ -512,7 +603,8 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
           fileStatus     = FileStatus.Failed,
           downloadUrl    = None,
           uploadDetails  = None,
-          failureDetails = Some(failureDetails)
+          failureDetails = Some(failureDetails),
+          fileContent    = None
         )
 
       val result =
@@ -522,22 +614,24 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
 
       result shouldBe false
 
-      repository
-        .find(storedReadyUpload.uploadId)
-        .futureValue shouldBe Some(storedReadyUpload)
+      val stored =
+        repository
+          .find(storedReadyUpload.uploadId)
+          .futureValue
+          .value
+
+      assertUploadEquals(
+        stored,
+        storedReadyUpload
+      )
     }
 
     "return false when the upload ID does not exist" in {
-      val readyUpload =
-        awaitingUpload.copy(
-          fileStatus    = FileStatus.Ready,
-          downloadUrl   = Some(downloadUrl),
-          uploadDetails = Some(uploadDetails),
-          updatedAt     = updatedAt
-        )
+      val ready =
+        readyUpload()
 
       repository
-        .updateAwaitingUpload(readyUpload)
+        .updateAwaitingUpload(ready)
         .futureValue shouldBe false
     }
 
@@ -577,6 +671,98 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
     }
   }
 
+  "deleteFileContent" should {
+
+    "remove file content from an existing Ready upload" in {
+      val ready =
+        readyUpload()
+
+      insert(ready)
+
+      val result =
+        repository
+          .deleteFileContent(ready.uploadId)
+          .futureValue
+
+      result shouldBe true
+
+      val stored =
+        repository
+          .find(ready.uploadId)
+          .futureValue
+          .value
+
+      stored.fileContent shouldBe None
+    }
+
+    "leave all other upload data unchanged when removing file content" in {
+      val ready =
+        readyUpload()
+
+      insert(ready)
+
+      repository
+        .deleteFileContent(ready.uploadId)
+        .futureValue shouldBe true
+
+      val stored =
+        repository
+          .find(ready.uploadId)
+          .futureValue
+          .value
+
+      stored.copy(fileContent = None) shouldBe
+        ready.copy(fileContent = None)
+    }
+
+    "retain the Ready status and upload metadata after removing file content" in {
+      val ready =
+        readyUpload()
+
+      insert(ready)
+
+      repository
+        .deleteFileContent(ready.uploadId)
+        .futureValue shouldBe true
+
+      val stored =
+        repository
+          .find(ready.uploadId)
+          .futureValue
+          .value
+
+      stored.fileStatus shouldBe
+        FileStatus.Ready
+
+      stored.downloadUrl shouldBe
+        Some(downloadUrl)
+
+      stored.uploadDetails shouldBe
+        Some(uploadDetails)
+
+      stored.failureDetails shouldBe None
+    }
+
+    "return false when the upload does not exist" in {
+      repository
+        .deleteFileContent("unknown-upload")
+        .futureValue shouldBe false
+    }
+
+    "return false when file content has already been removed" in {
+      val readyWithoutContent =
+        readyUpload().copy(
+          fileContent = None
+        )
+
+      insert(readyWithoutContent)
+
+      repository
+        .deleteFileContent(readyWithoutContent.uploadId)
+        .futureValue shouldBe false
+    }
+  }
+
   "indexes" should {
 
     "define the TTL index on updatedAt" in {
@@ -592,9 +778,10 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
 
       ttlIndex should not be empty
 
-      ttlIndex.value.getOptions.getExpireAfter(
-        TimeUnit.SECONDS
-      ) shouldBe 86400L
+      ttlIndex.value.getOptions
+        .getExpireAfter(
+          TimeUnit.SECONDS
+        ) shouldBe 86400L
     }
 
     "define a non-unique applicationId index" in {
@@ -608,7 +795,8 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
           _.getOptions.getName == "applicationId-index"
         )
 
-      applicationIndex                             should not be empty
+      applicationIndex should not be empty
+
       applicationIndex.value.getOptions.isUnique shouldBe false
     }
 
@@ -623,7 +811,8 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
           _.getOptions.getName == "reference-index"
         )
 
-      referenceIndex                             should not be empty
+      referenceIndex should not be empty
+
       referenceIndex.value.getOptions.isUnique shouldBe true
     }
 
@@ -653,7 +842,9 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
             DEFAULT_CODEC_REGISTRY
           )
 
-      partialFilter.getString("fileStatus").getValue shouldBe
+      partialFilter
+        .getString("fileStatus")
+        .getValue shouldBe
         FileStatus.AwaitingUpload.jsonValue
     }
 

@@ -16,6 +16,7 @@
 
 package uk.gov.hmrc.euvatrefunds.models.upload
 
+import org.scalatest.OptionValues.convertOptionToValuable
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import play.api.libs.json.{JsError, JsObject, JsSuccess, Json}
@@ -32,6 +33,21 @@ class UploadRecordSpec extends AnyWordSpec with Matchers {
 
   private val uploadTimestamp =
     Instant.parse("2026-11-26T10:02:00Z")
+
+  private val uploadUrl =
+    "https://example.com/upload"
+
+  private val downloadUrl =
+    "https://example.com/download"
+
+  private val fileContent =
+    Array[Byte](1, 2, 3, 4, 5)
+
+  private val fields =
+    Map(
+      "key"    -> "reference-123",
+      "policy" -> "test-policy"
+    )
 
   private val uploadDetails =
     UploadDetails(
@@ -54,131 +70,203 @@ class UploadRecordSpec extends AnyWordSpec with Matchers {
       applicationId     = 12345L,
       reference         = "reference-123",
       fileStatus        = FileStatus.AwaitingUpload,
-      uploadUrl         = "https://example.com/upload",
+      uploadUrl         = uploadUrl,
       initiateTimestamp = createdAt,
-      fields = Map(
-        "key"    -> "reference-123",
-        "policy" -> "test-policy"
-      ),
-      downloadUrl    = None,
-      uploadDetails  = None,
-      failureDetails = None,
-      createdAt      = createdAt,
-      updatedAt      = createdAt
+      fields            = fields,
+      downloadUrl       = None,
+      uploadDetails     = None,
+      failureDetails    = None,
+      fileContent       = None,
+      createdAt         = createdAt,
+      updatedAt         = createdAt
     )
 
   "UploadRecord format" should {
 
     "write an awaiting upload using uploadId as the Mongo _id" in {
       val json =
-        Json.toJson(awaitingUpload)
+        Json.toJson(awaitingUpload)(UploadRecord.format)
 
-      (json \ "_id").as[String]            shouldBe "upload-123"
-      (json \ "applicationId").as[Long]    shouldBe 12345L
-      (json \ "reference").as[String]      shouldBe "reference-123"
-      (json \ "fileStatus").as[FileStatus] shouldBe FileStatus.AwaitingUpload
-      (json \ "uploadUrl").as[String]      shouldBe "https://example.com/upload"
-      (json \ "fields").as[Map[String, String]] shouldBe Map(
-        "key"    -> "reference-123",
-        "policy" -> "test-policy"
-      )
+      (json \ "_id").as[String] shouldBe
+        "upload-123"
+
+      (json \ "applicationId").as[Long] shouldBe
+        12345L
+
+      (json \ "reference").as[String] shouldBe
+        "reference-123"
+
+      (json \ "fileStatus").as[FileStatus] shouldBe
+        FileStatus.AwaitingUpload
+
+      (json \ "uploadUrl").as[String] shouldBe
+        uploadUrl
+
+      (json \ "fields").as[Map[String, String]] shouldBe
+        fields
     }
 
     "round trip an awaiting upload" in {
       val json =
-        Json.toJson(awaitingUpload)
+        Json.toJson(awaitingUpload)(UploadRecord.format)
 
-      json.validate[UploadRecord] shouldBe
+      json.validate[UploadRecord](UploadRecord.format) shouldBe
         JsSuccess(awaitingUpload)
     }
 
-    "round trip a ready upload" in {
+    "round trip a Ready upload including file content" in {
       val readyUpload =
         awaitingUpload.copy(
           fileStatus     = FileStatus.Ready,
-          downloadUrl    = Some("https://example.com/download"),
+          downloadUrl    = Some(downloadUrl),
           uploadDetails  = Some(uploadDetails),
           failureDetails = None,
+          fileContent    = Some(fileContent),
           updatedAt      = updatedAt
         )
 
       val json =
-        Json.toJson(readyUpload)
+        Json.toJson(readyUpload)(UploadRecord.format)
 
-      json.validate[UploadRecord] shouldBe
-        JsSuccess(readyUpload)
+      val result =
+        json.validate[UploadRecord](UploadRecord.format)
+
+      result shouldBe a[JsSuccess[?]]
+
+      val stored =
+        result.get
+
+      stored.uploadId          shouldBe readyUpload.uploadId
+      stored.applicationId     shouldBe readyUpload.applicationId
+      stored.reference         shouldBe readyUpload.reference
+      stored.fileStatus        shouldBe FileStatus.Ready
+      stored.uploadUrl         shouldBe readyUpload.uploadUrl
+      stored.initiateTimestamp shouldBe readyUpload.initiateTimestamp
+      stored.fields            shouldBe readyUpload.fields
+      stored.downloadUrl       shouldBe Some(downloadUrl)
+      stored.uploadDetails     shouldBe Some(uploadDetails)
+      stored.failureDetails    shouldBe None
+      stored.createdAt         shouldBe readyUpload.createdAt
+      stored.updatedAt         shouldBe readyUpload.updatedAt
+
+      stored.fileContent               should not be empty
+      stored.fileContent.value.toSeq shouldBe fileContent.toSeq
     }
 
-    "round trip a failed upload" in {
+    "round trip a Failed upload without file content" in {
       val failedUpload =
         awaitingUpload.copy(
           fileStatus     = FileStatus.Failed,
           downloadUrl    = None,
           uploadDetails  = None,
           failureDetails = Some(failureDetails),
+          fileContent    = None,
           updatedAt      = updatedAt
         )
 
       val json =
-        Json.toJson(failedUpload)
+        Json.toJson(failedUpload)(UploadRecord.format)
 
-      json.validate[UploadRecord] shouldBe
+      json.validate[UploadRecord](UploadRecord.format) shouldBe
         JsSuccess(failedUpload)
     }
 
-    "write READY status and callback details for a ready upload" in {
+    "write Ready status and callback details" in {
       val readyUpload =
         awaitingUpload.copy(
           fileStatus    = FileStatus.Ready,
-          downloadUrl   = Some("https://example.com/download"),
+          downloadUrl   = Some(downloadUrl),
           uploadDetails = Some(uploadDetails),
+          fileContent   = Some(fileContent),
           updatedAt     = updatedAt
         )
 
       val json =
-        Json.toJson(readyUpload)
+        Json.toJson(readyUpload)(UploadRecord.format)
 
-      (json \ "fileStatus").as[String] shouldBe "READY"
+      (json \ "fileStatus").as[String] shouldBe
+        "READY"
+
       (json \ "downloadUrl").as[String] shouldBe
-        "https://example.com/download"
+        downloadUrl
 
       (json \ "uploadDetails").as[UploadDetails] shouldBe
         uploadDetails
     }
 
-    "write FAILED status and failure details for a failed upload" in {
+    "write and read file content for a Ready upload" in {
+      val readyUpload =
+        awaitingUpload.copy(
+          fileStatus    = FileStatus.Ready,
+          downloadUrl   = Some(downloadUrl),
+          uploadDetails = Some(uploadDetails),
+          fileContent   = Some(fileContent),
+          updatedAt     = updatedAt
+        )
+
+      val json =
+        Json.toJson(readyUpload)(UploadRecord.format)
+
+      val result =
+        json
+          .validate[UploadRecord](UploadRecord.format)
+          .get
+
+      result.fileContent should not be empty
+
+      result.fileContent.value.toSeq shouldBe
+        fileContent.toSeq
+    }
+
+    "write Failed status and failure details" in {
       val failedUpload =
         awaitingUpload.copy(
           fileStatus     = FileStatus.Failed,
           failureDetails = Some(failureDetails),
+          fileContent    = None,
           updatedAt      = updatedAt
         )
 
       val json =
-        Json.toJson(failedUpload)
+        Json.toJson(failedUpload)(UploadRecord.format)
 
-      (json \ "fileStatus").as[String] shouldBe "FAILED"
+      (json \ "fileStatus").as[String] shouldBe
+        "FAILED"
 
       (json \ "failureDetails").as[FailureDetails] shouldBe
         failureDetails
     }
 
-    "preserve the original upload details after moving to Ready" in {
+    "preserve the original upload information after moving to Ready" in {
       val readyUpload =
         awaitingUpload.copy(
           fileStatus    = FileStatus.Ready,
-          downloadUrl   = Some("https://example.com/download"),
+          downloadUrl   = Some(downloadUrl),
           uploadDetails = Some(uploadDetails),
+          fileContent   = Some(fileContent),
           updatedAt     = updatedAt
         )
 
-      readyUpload.uploadId          shouldBe awaitingUpload.uploadId
-      readyUpload.applicationId     shouldBe awaitingUpload.applicationId
-      readyUpload.reference         shouldBe awaitingUpload.reference
-      readyUpload.uploadUrl         shouldBe awaitingUpload.uploadUrl
-      readyUpload.initiateTimestamp shouldBe awaitingUpload.initiateTimestamp
-      readyUpload.fields            shouldBe awaitingUpload.fields
-      readyUpload.createdAt         shouldBe awaitingUpload.createdAt
+      readyUpload.uploadId shouldBe
+        awaitingUpload.uploadId
+
+      readyUpload.applicationId shouldBe
+        awaitingUpload.applicationId
+
+      readyUpload.reference shouldBe
+        awaitingUpload.reference
+
+      readyUpload.uploadUrl shouldBe
+        awaitingUpload.uploadUrl
+
+      readyUpload.initiateTimestamp shouldBe
+        awaitingUpload.initiateTimestamp
+
+      readyUpload.fields shouldBe
+        awaitingUpload.fields
+
+      readyUpload.createdAt shouldBe
+        awaitingUpload.createdAt
     }
 
     "read an awaiting upload when optional callback fields are absent" in {
@@ -188,38 +276,59 @@ class UploadRecordSpec extends AnyWordSpec with Matchers {
           .as[JsObject] -
           "downloadUrl" -
           "uploadDetails" -
-          "failureDetails"
+          "failureDetails" -
+          "fileContent"
 
       json.validate[UploadRecord](UploadRecord.format) shouldBe
         JsSuccess(awaitingUpload)
     }
 
+    "read None when fileContent is absent" in {
+      val json =
+        Json
+          .toJson(awaitingUpload)(UploadRecord.format)
+          .as[JsObject] -
+          "fileContent"
+
+      val result =
+        json
+          .validate[UploadRecord](UploadRecord.format)
+          .get
+
+      result.fileContent shouldBe None
+    }
+
     "fail to read an upload when uploadUrl is missing" in {
       val json =
         Json
-          .toJson(awaitingUpload)
-          .as[play.api.libs.json.JsObject] - "uploadUrl"
+          .toJson(awaitingUpload)(UploadRecord.format)
+          .as[JsObject] -
+          "uploadUrl"
 
-      json.validate[UploadRecord] shouldBe a[JsError]
+      json.validate[UploadRecord](UploadRecord.format) shouldBe
+        a[JsError]
     }
 
     "fail to read an upload with an unknown file status" in {
       val json =
         Json
-          .toJson(awaitingUpload)
-          .as[play.api.libs.json.JsObject] +
+          .toJson(awaitingUpload)(UploadRecord.format)
+          .as[JsObject] +
           ("fileStatus" -> Json.toJson("UNKNOWN"))
 
-      json.validate[UploadRecord] shouldBe a[JsError]
+      json.validate[UploadRecord](UploadRecord.format) shouldBe
+        a[JsError]
     }
 
     "fail to read an upload when _id is missing" in {
       val json =
         Json
-          .toJson(awaitingUpload)
-          .as[play.api.libs.json.JsObject] - "_id"
+          .toJson(awaitingUpload)(UploadRecord.format)
+          .as[JsObject] -
+          "_id"
 
-      json.validate[UploadRecord] shouldBe a[JsError]
+      json.validate[UploadRecord](UploadRecord.format) shouldBe
+        a[JsError]
     }
   }
 }

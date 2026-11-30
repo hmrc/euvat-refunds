@@ -17,7 +17,8 @@
 package uk.gov.hmrc.euvatrefunds.services
 
 import com.google.inject.ImplementedBy
-import uk.gov.hmrc.euvatrefunds.models.upload.{FileStatus, UploadRecord, UpscanCallbackRequest}
+import uk.gov.hmrc.euvatrefunds.connectors.UpscanDownloadConnector
+import uk.gov.hmrc.euvatrefunds.models.upload.{FileStatus, UploadDetails, UploadRecord, UpscanCallbackRequest}
 import uk.gov.hmrc.euvatrefunds.repositories.UploadRepository
 
 import java.time.Clock
@@ -43,6 +44,7 @@ trait UpscanCallbackService:
 @Singleton
 class UpscanCallbackServiceImpl @Inject() (
   repository: UploadRepository,
+  upscanDownloadConnector: UpscanDownloadConnector,
   clock: Clock
 )(implicit ec: ExecutionContext)
     extends UpscanCallbackService:
@@ -90,14 +92,10 @@ class UpscanCallbackServiceImpl @Inject() (
             downloadUrl,
             uploadDetails
           ) =>
-        store(
-          stored.copy(
-            fileStatus     = FileStatus.Ready,
-            downloadUrl    = Some(downloadUrl),
-            uploadDetails  = Some(uploadDetails),
-            failureDetails = None,
-            updatedAt      = clock.instant()
-          )
+        handleReadyCallback(
+          stored,
+          downloadUrl,
+          uploadDetails
         )
 
       case UpscanCallbackRequest.Failed(
@@ -110,10 +108,31 @@ class UpscanCallbackServiceImpl @Inject() (
             downloadUrl    = None,
             uploadDetails  = None,
             failureDetails = Some(failureDetails),
+            fileContent    = None,
             updatedAt      = clock.instant()
           )
         )
     }
+
+  private def handleReadyCallback(
+    stored: UploadRecord,
+    downloadUrl: String,
+    uploadDetails: UploadDetails
+  ): Future[UpscanCallbackResult] =
+    upscanDownloadConnector
+      .download(downloadUrl)
+      .flatMap { fileContent =>
+        store(
+          stored.copy(
+            fileStatus     = FileStatus.Ready,
+            downloadUrl    = Some(downloadUrl),
+            uploadDetails  = Some(uploadDetails),
+            failureDetails = None,
+            fileContent    = Some(fileContent),
+            updatedAt      = clock.instant()
+          )
+        )
+      }
 
   private def store(
     upload: UploadRecord

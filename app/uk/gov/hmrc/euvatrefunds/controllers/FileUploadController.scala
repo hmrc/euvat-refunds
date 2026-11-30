@@ -18,13 +18,14 @@ package uk.gov.hmrc.euvatrefunds.controllers
 
 import com.google.inject.Inject
 import play.api.Logging
-import play.api.libs.json.Json
+import play.api.libs.json.{JsError, JsValue, Json}
 import play.api.mvc.{Action, AnyContent, ControllerComponents}
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
-import uk.gov.hmrc.euvatrefunds.services.{CreateUploadTrackingError, CreateUploadTrackingService, EuVatFileUploadService}
+import uk.gov.hmrc.euvatrefunds.models.requests.CompleteUploadRequest
+import uk.gov.hmrc.euvatrefunds.services.{AddUploadedAttachmentResult, CreateUploadTrackingError, CreateUploadTrackingService, EuVatFileUploadService}
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 
-import scala.concurrent.ExecutionContext
+import scala.concurrent.{ExecutionContext, Future}
 
 // all supporting-document upload endpoints; each action uses its own service
 class FileUploadController @Inject() (
@@ -55,6 +56,119 @@ class FileUploadController @Inject() (
           logger.error(s"Error while creating upload tracking for application $applicationId", ex)
           InternalServerError("Failed to create upload tracking")
         }
+    }
+
+  def getUploadStatus(
+    uploadId: String
+  ): Action[AnyContent] =
+    Action.async {
+      uploadSummaryService
+        .getUploadStatus(uploadId)
+        .map {
+          case Some(response) =>
+            Ok(Json.toJson(response))
+
+          case None =>
+            NotFound(
+              Json.obj(
+                "errorMessage" -> "Upload not found",
+                "errorCode"    -> "UPLOAD_NOT_FOUND"
+              )
+            )
+        }
+        .recover { case exception =>
+          logger.error(
+            s"Failed to retrieve upload status for uploadId: $uploadId",
+            exception
+          )
+
+          InternalServerError(
+            Json.obj(
+              "errorMessage" -> "Failed to retrieve upload status",
+              "errorCode"    -> "UPLOAD_STATUS_ERROR"
+            )
+          )
+        }
+    }
+
+  def addUploadedAttachment(
+    applicationId: Long,
+    uploadId: String
+  ): Action[JsValue] =
+    Action.async(parse.json) { implicit request =>
+
+      request.body
+        .validate[CompleteUploadRequest]
+        .fold(
+          errors =>
+            Future.successful(
+              BadRequest(
+                Json.obj(
+                  "errorMessage" -> "Invalid add attachment request",
+                  "errorCode"    -> "INVALID_ADD_ATTACHMENT_REQUEST",
+                  "errors"       -> JsError.toJson(errors)
+                )
+              )
+            ),
+          completeUploadRequest =>
+            uploadSummaryService
+              .addUploadedAttachment(
+                applicationId = applicationId,
+                uploadId      = uploadId,
+                request       = completeUploadRequest
+              )
+              .map {
+                case AddUploadedAttachmentResult.Added(response) =>
+                  Ok(Json.toJson(response))
+
+                case AddUploadedAttachmentResult.UploadNotFound =>
+                  NotFound(
+                    Json.obj(
+                      "errorMessage" -> "Upload not found",
+                      "errorCode"    -> "UPLOAD_NOT_FOUND"
+                    )
+                  )
+
+                case AddUploadedAttachmentResult.UploadDoesNotBelongToApplication =>
+                  NotFound(
+                    Json.obj(
+                      "errorMessage" -> "Upload not found",
+                      "errorCode"    -> "UPLOAD_NOT_FOUND"
+                    )
+                  )
+
+                case AddUploadedAttachmentResult.UploadNotReady =>
+                  Conflict(
+                    Json.obj(
+                      "errorMessage" -> "Upload is not ready",
+                      "errorCode"    -> "UPLOAD_NOT_READY"
+                    )
+                  )
+
+                case AddUploadedAttachmentResult.UploadDataMissing =>
+                  InternalServerError(
+                    Json.obj(
+                      "errorMessage" -> "Upload data is incomplete",
+                      "errorCode"    -> "UPLOAD_DATA_MISSING"
+                    )
+                  )
+
+                case AddUploadedAttachmentResult.InvalidFileSize =>
+                  InternalServerError(
+                    Json.obj(
+                      "errorMessage" -> "Upload file size is invalid",
+                      "errorCode"    -> "INVALID_FILE_SIZE"
+                    )
+                  )
+                case AddUploadedAttachmentResult.InvalidFileType =>
+                  InternalServerError(
+                    Json.obj(
+                      "errorMessage" -> "Upload file type is invalid",
+                      "errorCode"    -> "INVALID_FILE_TYPE"
+                    )
+                  )
+              }
+        )
     }
 
   def getUploadSummary(applicationId: Long): Action[AnyContent] =
