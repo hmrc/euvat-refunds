@@ -451,6 +451,6 @@ class EuVatCandeController @Inject() (
         }
         .recover { case ex: Exception =>
           logger.error("Error while retrieving application for Submission", ex)
-          InternalServerError("Failed to retrieve application  for Submission")
+          InternalServerError("Failed to retrieve application for Submission")
         }
     }
