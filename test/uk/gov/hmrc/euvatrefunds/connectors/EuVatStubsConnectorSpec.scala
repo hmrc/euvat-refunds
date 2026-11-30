@@ -873,4 +873,39 @@ class EuVatStubsConnectorSpec
     }
   }
 
+  "EuVatStubsConnector.getApplicationForSubmission" should {
+    val response = Json
+      .parse(
+        """{"applicationDetails":[{"applicationId":133,"updateSeqNumber":1}],"importationDetails":[{"itemNumber":1}],"purchaseDetails":[{"itemNumber":2}],"attachmentDetails":[{"attachmentNumber":1,"fileContent":"dGVzdA=="}]}"""
+      )
+      .as[GetApplicationForSubmissionResponse]
+
+    "return the application for submission when euvat-stubs returns 200" in {
+      stubFor(
+        get(urlEqualTo("/euvat-stubs/get-application-for-submission/133"))
+          .willReturn(aResponse().withStatus(200).withBody(Json.toJson(response).toString))
+      )
+
+      connector.getApplicationForSubmission(133L).futureValue shouldBe response
+    }
+
+    "return error when euvat-stubs returns 500" in {
+      stubFor(
+        get(urlEqualTo("/euvat-stubs/get-application-for-submission/133"))
+          .willReturn(aResponse().withStatus(500))
+      )
+
+      connector.getApplicationForSubmission(133L).failed.futureValue shouldBe a[UpstreamErrorResponse]
+    }
+
+    "return error when euvat-stubs returns 400" in {
+      stubFor(
+        get(urlEqualTo("/euvat-stubs/get-application-for-submission/133"))
+          .willReturn(aResponse().withStatus(400))
+      )
+
+      connector.getApplicationForSubmission(133L).failed.futureValue shouldBe a[UpstreamErrorResponse]
+    }
+  }
+
 }

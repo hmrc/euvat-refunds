@@ -1674,4 +1674,52 @@ class EuVatCandeServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
     }
   }
 
+  "EuVatCandeService.getApplicationForSubmission" should {
+    val response = play.api.libs.json.Json
+      .parse(
+        """{"applicationDetails":[{"applicationId":133,"updateSeqNumber":1}],"importationDetails":[{"itemNumber":1}],"purchaseDetails":[{"itemNumber":2}],"attachmentDetails":[{"attachmentNumber":1,"fileContent":"dGVzdA=="}]}"""
+      )
+      .as[GetApplicationForSubmissionResponse]
+
+    "return the response from the rds cande connector" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = false"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      when(mockCandeConnector.getApplicationForSubmission(any[Long]())(any()))
+        .thenReturn(Future.successful(response))
+
+      service.getApplicationForSubmission(133L).futureValue shouldBe response
+      verify(mockCandeConnector, times(1)).getApplicationForSubmission(any[Long]())(any())
+      verifyNoInteractions(mockStubsConnector)
+    }
+
+    "return the response from the stubs connector" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = true"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      when(mockStubsConnector.getApplicationForSubmission(any[Long]())(any()))
+        .thenReturn(Future.successful(response))
+
+      service.getApplicationForSubmission(133L).futureValue shouldBe response
+      verify(mockStubsConnector, times(1)).getApplicationForSubmission(any[Long]())(any())
+      verifyNoInteractions(mockCandeConnector)
+    }
+
+    "propagate a failure from the connector" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = false"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      when(mockCandeConnector.getApplicationForSubmission(any[Long]())(any()))
+        .thenReturn(Future.failed(new RuntimeException("Connection failed")))
+
+      service.getApplicationForSubmission(133L).failed.futureValue.getMessage shouldBe "Connection failed"
+    }
+  }
+
 }

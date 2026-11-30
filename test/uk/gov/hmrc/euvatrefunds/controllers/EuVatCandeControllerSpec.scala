@@ -1144,4 +1144,30 @@ class EuVatCandeControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
     }
   }
 
+  "EuVatCandeController.getApplicationForSubmission" should {
+    val response = Json
+      .parse(
+        """{"applicationDetails":[{"applicationId":133,"updateSeqNumber":1}],"importationDetails":[{"itemNumber":1}],"purchaseDetails":[{"itemNumber":2}],"attachmentDetails":[{"attachmentNumber":1,"fileContent":"dGVzdA=="}]}"""
+      )
+      .as[GetApplicationForSubmissionResponse]
+
+    "return 200 with JSON when service returns the application for submission" in {
+      when(service.getApplicationForSubmission(any[Long]())(any())).thenReturn(Future.successful(response))
+
+      val result = controller.getApplicationForSubmission(133L)(FakeRequest(GET, "/get-application-for-submission/133"))
+
+      status(result)        shouldBe OK
+      contentAsJson(result) shouldBe Json.toJson(response)
+    }
+
+    "return 500 when service fails" in {
+      when(service.getApplicationForSubmission(any[Long]())(any())).thenReturn(Future.failed(new RuntimeException("DB error")))
+
+      val result = controller.getApplicationForSubmission(133L)(FakeRequest(GET, "/get-application-for-submission/133"))
+
+      status(result)          shouldBe INTERNAL_SERVER_ERROR
+      contentAsString(result) shouldBe "Failed to retrieve application for Submission"
+    }
+  }
+
 }
