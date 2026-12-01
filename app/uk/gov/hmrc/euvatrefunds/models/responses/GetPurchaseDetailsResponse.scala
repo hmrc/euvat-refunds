@@ -21,8 +21,8 @@ import play.api.libs.json.{Json, OFormat}
 import java.time.LocalDateTime
 
 case class GetPurchaseDetailsResponse(
-  goodsDescriptionCode: String,
-  goodsDescriptionSubCode: Option[String],
+  goodsDescriptionCategory: String,
+  goodsDescriptionSubCategory: Option[String],
   goodsDescriptionText: Option[String],
   simplifiedInvoiceIndicator: Option[String],
   supplierName: Option[String],

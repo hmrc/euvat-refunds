@@ -22,8 +22,8 @@ import java.time.LocalDateTime
 
 case class AddPurchaseRequest(
   applicationId: Long,
-  goodsDescriptionCode: String,
-  goodsDescriptionSubCode: Option[String],
+  goodsDescriptionCategory: String,
+  goodsDescriptionSubCategory: Option[String],
   goodsDescriptionText: Option[String],
   simplifiedInvoiceIndicator: Option[String],
   supplierName: Option[String],
