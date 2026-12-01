@@ -233,4 +233,12 @@ class EuVatCandeService @Inject() (
       rdsCandeProxyConnector.getApplicationCounts(applicationId)
     }
   }
+
+  def getSubmissionDateTime(applicationId: Long)(implicit hc: HeaderCarrier): Future[SubmissionDateResponse] = {
+    if (candeStubbed) {
+      euVatStubsConnector.getSubmissionDateTime(applicationId)
+    } else {
+      rdsCandeProxyConnector.getSubmissionDateTime(applicationId)
+    }
+  }
 }
