@@ -872,7 +872,7 @@ class EuVatStubsConnectorSpec
         .futureValue shouldBe a[UpstreamErrorResponse]
     }
   }
-      
+
   "EuVatStubsConnector.getApplicationForSubmission" should {
     val response = Json
       .parse(
@@ -906,7 +906,7 @@ class EuVatStubsConnectorSpec
 
       connector.getApplicationForSubmission(133L).failed.futureValue shouldBe a[UpstreamErrorResponse]
     }
-  }    
+  }
 
   "EuVatStubsConnector.getApplicationCounts" should {
     val response = ApplicationCountsResponse(purchaseCount = 2, importCount = 3, attachmentCount = 4)

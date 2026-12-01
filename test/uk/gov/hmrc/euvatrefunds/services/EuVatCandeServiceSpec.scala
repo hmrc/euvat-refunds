@@ -1673,7 +1673,7 @@ class EuVatCandeServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
       verifyNoInteractions(mockCandeConnector)
     }
   }
-  
+
   "EuVatCandeService.getApplicationForSubmission" should {
     val response = play.api.libs.json.Json
       .parse(

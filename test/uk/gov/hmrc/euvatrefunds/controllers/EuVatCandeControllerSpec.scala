@@ -1143,7 +1143,7 @@ class EuVatCandeControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
       contentAsString(result) shouldBe "Failed to add attachment"
     }
   }
-  
+
   "EuVatCandeController.getApplicationForSubmission" should {
     val response = Json
       .parse(
