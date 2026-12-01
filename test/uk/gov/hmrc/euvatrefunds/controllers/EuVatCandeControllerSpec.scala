@@ -1143,7 +1143,7 @@ class EuVatCandeControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
       contentAsString(result) shouldBe "Failed to add attachment"
     }
   }
-
+  
   "EuVatCandeController.getApplicationForSubmission" should {
     val response = Json
       .parse(
@@ -1167,6 +1167,29 @@ class EuVatCandeControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
 
       status(result)          shouldBe INTERNAL_SERVER_ERROR
       contentAsString(result) shouldBe "Failed to retrieve application for Submission"
+    }
+  }
+
+  "EuVatCandeController.getApplicationCounts" should {
+    val response = ApplicationCountsResponse(purchaseCount = 2, importCount = 3, attachmentCount = 4)
+
+    "return application counts as JSON without requiring a request body" in {
+      when(service.getApplicationCounts(mockitoEq(133L))(any[HeaderCarrier]()))
+        .thenReturn(Future.successful(response))
+
+      val result = controller.getApplicationCounts(133L)(FakeRequest(GET, "/get-application-counts/133"))
+
+      status(result)        shouldBe OK
+      contentAsJson(result) shouldBe Json.toJson(response)
+    }
+
+    "return an internal server error when the service fails" in {
+      when(service.getApplicationCounts(mockitoEq(133L))(any[HeaderCarrier]()))
+        .thenReturn(Future.failed(new RuntimeException("DB error")))
+
+      val result = controller.getApplicationCounts(133L)(FakeRequest(GET, "/get-application-counts/133"))
+
+      status(result) shouldBe INTERNAL_SERVER_ERROR
     }
   }
 
