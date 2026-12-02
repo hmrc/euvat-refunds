@@ -18,24 +18,220 @@ package uk.gov.hmrc.euvatrefunds.services
 
 import play.api.Logging
 import uk.gov.hmrc.euvatrefunds.models.UploadSummary
-import uk.gov.hmrc.euvatrefunds.models.responses.UploadSummaryResponse
-import uk.gov.hmrc.euvatrefunds.models.upload.ValidationStatus
-import uk.gov.hmrc.euvatrefunds.repositories.ValidationStatusRepository
+import uk.gov.hmrc.euvatrefunds.models.requests.{AddAttachmentRequest, CompleteUploadRequest}
+import uk.gov.hmrc.euvatrefunds.models.responses.{AddAttachmentResponse, UploadStatusResponse, UploadSummaryResponse}
+import uk.gov.hmrc.euvatrefunds.models.upload.{FileStatus, UploadRecord}
+import uk.gov.hmrc.euvatrefunds.repositories.UploadRepository
+import uk.gov.hmrc.http.HeaderCarrier
 
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
 
-class EuVatFileUploadService @Inject() (repository: ValidationStatusRepository)(implicit ec: ExecutionContext) extends Logging {
+sealed trait AddUploadedAttachmentResult
 
-  def getUploadSummary(applicationId: Long): Future[Option[UploadSummaryResponse]] =
+object AddUploadedAttachmentResult:
+
+  final case class Added(
+    response: AddAttachmentResponse
+  ) extends AddUploadedAttachmentResult
+
+  case object UploadNotFound extends AddUploadedAttachmentResult
+
+  case object UploadDoesNotBelongToApplication extends AddUploadedAttachmentResult
+
+  case object UploadNotReady extends AddUploadedAttachmentResult
+
+  case object UploadDataMissing extends AddUploadedAttachmentResult
+
+  case object InvalidFileSize extends AddUploadedAttachmentResult
+
+  case object InvalidFileType extends AddUploadedAttachmentResult
+
+class EuVatFileUploadService @Inject() (repository: UploadRepository, euVatCandeService: EuVatCandeService)(implicit ec: ExecutionContext)
+    extends Logging {
+
+  def getUploadSummary(
+    applicationId: Long
+  ): Future[Option[UploadSummaryResponse]] =
     repository.findAll(applicationId).map {
-      case Nil     => None
-      case uploads => Some(UploadSummaryResponse(applicationId, uploads.map(toSummary)))
+      case Nil =>
+        None
+
+      case uploads =>
+        Some(
+          UploadSummaryResponse(
+            applicationId = applicationId,
+            uploads       = uploads.map(toSummary)
+          )
+        )
     }
 
-  private def toSummary(status: ValidationStatus): UploadSummary =
-    status match {
-      case upload: ValidationStatus.AwaitingUpload =>
-        UploadSummary(upload.uploadId, upload.reference, upload.fileStatus, Some(upload.uploadUrl), Some(upload.fields))
+  def getUploadStatus(
+    uploadId: String
+  ): Future[Option[UploadStatusResponse]] =
+    repository
+      .find(uploadId)
+      .map {
+        _.map { upload =>
+          UploadStatusResponse(
+            fileStatus     = upload.fileStatus,
+            fileName       = upload.uploadDetails.map(_.fileName),
+            fileMimeType   = upload.uploadDetails.map(_.fileMimeType),
+            fileSize       = upload.uploadDetails.map(_.size),
+            failureDetails = upload.failureDetails
+          )
+        }
+      }
+
+  def addUploadedAttachment(
+    applicationId: Long,
+    uploadId: String,
+    request: CompleteUploadRequest
+  )(implicit hc: HeaderCarrier): Future[AddUploadedAttachmentResult] =
+    repository.find(uploadId).flatMap {
+      case None =>
+        Future.successful(
+          AddUploadedAttachmentResult.UploadNotFound
+        )
+
+      case Some(upload) if upload.applicationId != applicationId =>
+        Future.successful(
+          AddUploadedAttachmentResult.UploadDoesNotBelongToApplication
+        )
+
+      case Some(upload) if upload.fileStatus != FileStatus.Ready =>
+        Future.successful(
+          AddUploadedAttachmentResult.UploadNotReady
+        )
+
+      case Some(upload) =>
+        addReadyUpload(
+          upload  = upload,
+          request = request
+        )
     }
+
+  private val supportedFileTypes =
+    Set(
+      "pdf",
+      "jpeg",
+      "jpg",
+      "tiff",
+      "tif",
+      "zip"
+    )
+
+  private def getFileType(
+    fileName: String
+  ): Option[String] =
+    fileName
+      .lastIndexOf('.') match {
+      case index if index >= 0 && index < fileName.length - 1 =>
+        val extension =
+          fileName
+            .substring(index + 1)
+            .toLowerCase
+
+        Option.when(
+          supportedFileTypes.contains(extension)
+        )(extension)
+
+      case _ =>
+        None
+    }
+
+  private def addReadyUpload(
+    upload: UploadRecord,
+    request: CompleteUploadRequest
+  )(implicit hc: HeaderCarrier): Future[AddUploadedAttachmentResult] =
+    (upload.uploadDetails, upload.fileContent) match {
+      case (Some(uploadDetails), Some(fileContent)) =>
+        (
+          getFileType(uploadDetails.fileName),
+          fileSizeInKb(uploadDetails.size)
+        ) match {
+          case (Some(fileType), Some(fileSize)) =>
+            val addAttachmentRequest =
+              AddAttachmentRequest(
+                applicationId        = upload.applicationId,
+                fileName             = uploadDetails.fileName,
+                fileType             = fileType,
+                fileDescription      = request.fileDescription,
+                fileSize             = fileSize,
+                fileContent          = fileContent,
+                updateSequenceNumber = request.updateSequenceNumber
+              )
+
+            euVatCandeService
+              .addAttachment(addAttachmentRequest)
+              .flatMap { response =>
+                clearFileContentAfterSuccess(upload.uploadId)
+                  .map(_ => AddUploadedAttachmentResult.Added(response))
+              }
+
+          case (None, _) =>
+            Future.successful(
+              AddUploadedAttachmentResult.InvalidFileType
+            )
+
+          case (_, None) =>
+            Future.successful(
+              AddUploadedAttachmentResult.InvalidFileSize
+            )
+        }
+
+      case _ =>
+        Future.successful(
+          AddUploadedAttachmentResult.UploadDataMissing
+        )
+    }
+
+  private def fileSizeInKb(
+    sizeInBytes: Long
+  ): Option[Int] =
+    if sizeInBytes < 0 then None
+    else
+      val sizeInKb =
+        (sizeInBytes + 1023) / 1024
+
+      Option.when(sizeInKb <= 9999)(
+        sizeInKb.toInt
+      )
+
+  private def clearFileContentAfterSuccess(
+    uploadId: String
+  ): Future[Unit] =
+    repository
+      .deleteFileContent(uploadId)
+      .map {
+        case true =>
+          ()
+
+        case false =>
+          logger.warn(
+            s"Temporary file content was not removed for upload $uploadId after successful attachment creation"
+          )
+      }
+      .recover { case exception =>
+        /*
+         * Cande has already created the attachment. Do not fail the request,
+         * because retrying addAttachment could create a duplicate attachment.
+         */
+        logger.error(
+          s"Could not remove temporary file content for upload $uploadId after successful attachment creation",
+          exception
+        )
+      }
+
+  private def toSummary(
+    upload: UploadRecord
+  ): UploadSummary =
+    UploadSummary(
+      uploadId   = upload.uploadId,
+      reference  = upload.reference,
+      fileStatus = upload.fileStatus,
+      uploadUrl  = upload.uploadUrl,
+      fields     = Some(upload.fields),
+      fileName   = upload.uploadDetails.map(_.fileName)
+    )
 }
