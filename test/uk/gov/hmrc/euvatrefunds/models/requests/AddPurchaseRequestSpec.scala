@@ -25,24 +25,24 @@ import java.time.LocalDateTime
 class AddPurchaseRequestSpec extends AnyWordSpec with Matchers {
 
   private val request = AddPurchaseRequest(
-    applicationId              = 123456,
-    goodsDescriptionCode       = "1234",
-    goodsDescriptionText       = Some("Fuel"),
-    goodsDescriptionSubCode    = Some("5678"),
-    simplifiedInvoiceIndicator = Some("false"),
-    supplierName               = Some("ABC GmbH"),
-    supplierAddress1           = Some("Line 1"),
-    supplierAddress2           = Some("Line 2"),
-    supplierAddress3           = Some("Line 3"),
-    supplierVatRegNumber       = Some("500000881"),
-    supplierTaxIdentifier      = Some("TAX123"),
-    invoiceDate                = Some(LocalDateTime.of(2025, 2, 1, 0, 0)),
-    invoiceNumber              = Some("a444"),
-    currencyCode               = Some("EUR"),
-    taxableAmount              = Some(BigDecimal(100.00)),
-    vatAmount                  = Some(BigDecimal(20.00)),
-    deductibleVatAmount        = Some(BigDecimal(20.00)),
-    updateSequenceNumber       = 1
+    applicationId               = 123456,
+    goodsDescriptionCategory    = "1234",
+    goodsDescriptionText        = Some("Fuel"),
+    goodsDescriptionSubCategory = Some("5678"),
+    simplifiedInvoiceIndicator  = Some("false"),
+    supplierName                = Some("ABC GmbH"),
+    supplierAddress1            = Some("Line 1"),
+    supplierAddress2            = Some("Line 2"),
+    supplierAddress3            = Some("Line 3"),
+    supplierVatRegNumber        = Some("500000881"),
+    supplierTaxIdentifier       = Some("TAX123"),
+    invoiceDate                 = Some(LocalDateTime.of(2025, 2, 1, 0, 0)),
+    invoiceNumber               = Some("a444"),
+    currencyCode                = Some("EUR"),
+    taxableAmount               = Some(BigDecimal(100.00)),
+    vatAmount                   = Some(BigDecimal(20.00)),
+    deductibleVatAmount         = Some(BigDecimal(20.00)),
+    updateSequenceNumber        = 1
   )
 
   "AddPurchaseRequest JSON format" should {
@@ -53,9 +53,9 @@ class AddPurchaseRequestSpec extends AnyWordSpec with Matchers {
 
     "deserialize when optional fields are absent" in {
       val json = Json.obj(
-        "applicationId"        -> 123456,
-        "goodsDescriptionCode" -> "1",
-        "updateSequenceNumber" -> 1
+        "applicationId"            -> 123456,
+        "goodsDescriptionCategory" -> "1",
+        "updateSequenceNumber"     -> 1
       )
       val result = json.as[AddPurchaseRequest]
 

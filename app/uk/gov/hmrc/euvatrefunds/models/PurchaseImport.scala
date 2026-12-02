@@ -20,8 +20,8 @@ import play.api.libs.json.{Json, OFormat}
 
 case class PurchaseImport(
   itemNumber: Int,
-  goodsDescriptionCode: String,
-  goodsDescriptionSubCode: Option[String],
+  goodsDescriptionCategory: String,
+  goodsDescriptionSubCategory: Option[String],
   currencyCode: Option[String],
   taxableAmount: BigDecimal,
   vatAmount: BigDecimal,

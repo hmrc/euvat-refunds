@@ -28,3 +28,4 @@ DELETE    /delete-attachment                                              uk.gov
 GET       /:applicationId/get-upload-results                              uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.getUploadSummary(applicationId: Long)
 GET       /get-application-for-submission/:applicationId                  uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getApplicationForSubmission(applicationId: Long)
 GET       /get-application-counts/:applicationId                          uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getApplicationCounts(applicationId: Long)
+GET       /get-submission-datetime/:applicationId            uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getSubmissionDateTime(applicationId: Long)

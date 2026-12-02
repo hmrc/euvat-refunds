@@ -185,3 +185,8 @@ class RdsCandeProxyConnector @Inject() (
     http
       .get(url"$baseUrl/euvat/get-application-counts/$applicationId")
       .execute[ApplicationCountsResponse]
+
+  def getSubmissionDateTime(applicationId: Long)(implicit hc: HeaderCarrier): Future[SubmissionDateResponse] =
+    http
+      .get(url"$baseUrl/euvat/get-submission-datetime/$applicationId")
+      .execute[SubmissionDateResponse]
