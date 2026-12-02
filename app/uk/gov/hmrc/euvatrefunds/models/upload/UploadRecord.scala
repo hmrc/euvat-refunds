@@ -21,6 +21,8 @@ import play.api.libs.json.*
 import uk.gov.hmrc.mongo.play.json.formats.MongoJavatimeFormats
 
 import java.time.Instant
+import java.util.Base64
+import scala.util.Try
 
 final case class UploadRecord(
   uploadId: String,
@@ -42,6 +44,34 @@ object UploadRecord:
 
   private given Format[Instant] =
     MongoJavatimeFormats.instantFormat
+
+  private given Format[Array[Byte]] =
+    Format(
+      Reads {
+        case JsString(value) =>
+          Try(
+            Base64.getDecoder
+              .decode(value)
+          ).fold(
+            _ =>
+              JsError(
+                "fileContent must be a valid Base64 string"
+              ),
+            JsSuccess(_)
+          )
+
+        case _ =>
+          JsError(
+            "fileContent must be a Base64 string"
+          )
+      },
+      Writes { bytes =>
+        JsString(
+          Base64.getEncoder
+            .encodeToString(bytes)
+        )
+      }
+    )
 
   val format: OFormat[UploadRecord] = (
     (__ \ "_id").format[String] and

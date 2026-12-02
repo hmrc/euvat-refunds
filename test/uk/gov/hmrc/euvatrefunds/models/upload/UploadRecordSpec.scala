@@ -19,9 +19,10 @@ package uk.gov.hmrc.euvatrefunds.models.upload
 import org.scalatest.OptionValues.convertOptionToValuable
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
-import play.api.libs.json.{JsError, JsObject, JsSuccess, Json}
+import play.api.libs.json.{JsArray, JsError, JsObject, JsSuccess, Json}
 
 import java.time.Instant
+import java.util.Base64
 
 class UploadRecordSpec extends AnyWordSpec with Matchers {
 
@@ -296,6 +297,33 @@ class UploadRecordSpec extends AnyWordSpec with Matchers {
           .get
 
       result.fileContent shouldBe None
+    }
+
+    "write file content as a Base64 string rather than a JSON array" in {
+      val fileContent =
+        Array[Byte](1, 2, 3, 4, 5)
+
+      val readyUpload =
+        awaitingUpload.copy(
+          fileStatus     = FileStatus.Ready,
+          downloadUrl    = Some(downloadUrl),
+          uploadDetails  = Some(uploadDetails),
+          failureDetails = None,
+          fileContent    = Some(fileContent),
+          updatedAt      = updatedAt
+        )
+
+      val json =
+        Json.toJson(readyUpload)(
+          UploadRecord.format
+        )
+
+      (json \ "fileContent").as[String] shouldBe
+        Base64.getEncoder
+          .encodeToString(fileContent)
+
+      (json \ "fileContent").isInstanceOf[JsArray] shouldBe
+        false
     }
 
     "fail to read an upload when uploadUrl is missing" in {
