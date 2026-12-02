@@ -25,23 +25,23 @@ import java.time.LocalDateTime
 class GetPurchaseDetailsResponseSpec extends AnyWordSpec with Matchers {
 
   private val fullResponse = GetPurchaseDetailsResponse(
-    goodsDescriptionCode       = "1",
-    goodsDescriptionSubCode    = Some("1.1"),
-    goodsDescriptionText       = Some("Fuel"),
-    simplifiedInvoiceIndicator = Some("false"),
-    supplierName               = Some("Supplier Ltd"),
-    supplierAddressLine1       = Some("1 High Street"),
-    supplierAddressLine2       = Some("Riga"),
-    supplierAddressLine3       = None,
-    supplierVatNumber          = Some("LV40003567907"),
-    supplierTaxIdentifier      = None,
-    invoiceDate                = Some(LocalDateTime.of(2025, 3, 15, 0, 0)),
-    invoiceNumber              = Some("INV-001"),
-    currencyCode               = Some("EUR"),
-    taxableAmount              = Some(BigDecimal("100.50")),
-    vatAmount                  = Some(BigDecimal("21.10")),
-    deductibleVatAmount        = Some(BigDecimal("21.10")),
-    updateSequenceNumber       = 1
+    goodsDescriptionCategory    = "1",
+    goodsDescriptionSubCategory = Some("1.1"),
+    goodsDescriptionText        = Some("Fuel"),
+    simplifiedInvoiceIndicator  = Some("false"),
+    supplierName                = Some("Supplier Ltd"),
+    supplierAddressLine1        = Some("1 High Street"),
+    supplierAddressLine2        = Some("Riga"),
+    supplierAddressLine3        = None,
+    supplierVatNumber           = Some("LV40003567907"),
+    supplierTaxIdentifier       = None,
+    invoiceDate                 = Some(LocalDateTime.of(2025, 3, 15, 0, 0)),
+    invoiceNumber               = Some("INV-001"),
+    currencyCode                = Some("EUR"),
+    taxableAmount               = Some(BigDecimal("100.50")),
+    vatAmount                   = Some(BigDecimal("21.10")),
+    deductibleVatAmount         = Some(BigDecimal("21.10")),
+    updateSequenceNumber        = 1
   )
 
   "GetPurchaseDetailsResponse JSON format" should {
@@ -52,28 +52,28 @@ class GetPurchaseDetailsResponseSpec extends AnyWordSpec with Matchers {
 
     "omit absent optional fields from the JSON" in {
       val minimal = GetPurchaseDetailsResponse(
-        goodsDescriptionCode       = "1",
-        goodsDescriptionSubCode    = None,
-        goodsDescriptionText       = None,
-        simplifiedInvoiceIndicator = None,
-        supplierName               = None,
-        supplierAddressLine1       = None,
-        supplierAddressLine2       = None,
-        supplierAddressLine3       = None,
-        supplierVatNumber          = None,
-        supplierTaxIdentifier      = None,
-        invoiceDate                = None,
-        invoiceNumber              = None,
-        currencyCode               = None,
-        taxableAmount              = None,
-        vatAmount                  = None,
-        deductibleVatAmount        = None,
-        updateSequenceNumber       = 3
+        goodsDescriptionCategory    = "1",
+        goodsDescriptionSubCategory = None,
+        goodsDescriptionText        = None,
+        simplifiedInvoiceIndicator  = None,
+        supplierName                = None,
+        supplierAddressLine1        = None,
+        supplierAddressLine2        = None,
+        supplierAddressLine3        = None,
+        supplierVatNumber           = None,
+        supplierTaxIdentifier       = None,
+        invoiceDate                 = None,
+        invoiceNumber               = None,
+        currencyCode                = None,
+        taxableAmount               = None,
+        vatAmount                   = None,
+        deductibleVatAmount         = None,
+        updateSequenceNumber        = 3
       )
 
       Json.toJson(minimal) shouldBe Json.obj(
-        "goodsDescriptionCode" -> "1",
-        "updateSequenceNumber" -> 3
+        "goodsDescriptionCategory" -> "1",
+        "updateSequenceNumber"     -> 3
       )
       Json.toJson(minimal).as[GetPurchaseDetailsResponse] shouldBe minimal
     }
@@ -81,8 +81,8 @@ class GetPurchaseDetailsResponseSpec extends AnyWordSpec with Matchers {
     "deserialize from the proxy response JSON" in {
       val json = Json.parse(
         """{
-          |  "goodsDescriptionCode": "1",
-          |  "goodsDescriptionSubCode": "1.1",
+          |  "goodsDescriptionCategory": "1",
+          |  "goodsDescriptionSubCategory": "1.1",
           |  "goodsDescriptionText": "Fuel",
           |  "simplifiedInvoiceIndicator": "false",
           |  "supplierName": "Supplier Ltd",

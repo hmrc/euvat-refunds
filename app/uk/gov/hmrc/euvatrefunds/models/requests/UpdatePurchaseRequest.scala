@@ -23,8 +23,8 @@ import java.time.LocalDateTime
 case class UpdatePurchaseRequest(
   applicationId: Long,
   itemNumber: Int,
-  goodsDescriptionCode: String,
-  goodsDescriptionSubCode: Option[String],
+  goodsDescriptionCategory: String,
+  goodsDescriptionSubCategory: Option[String],
   goodsDescriptionText: Option[String],
   simplifiedInvoiceIndicator: Option[String],
   supplierName: Option[String],
