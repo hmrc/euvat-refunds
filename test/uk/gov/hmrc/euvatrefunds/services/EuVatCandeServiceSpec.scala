@@ -1752,6 +1752,39 @@ class EuVatCandeServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
     }
   }
 
+  "EuVatCandeService.updateApplicationVersion" should {
+    val request = UpdateApplicationVersionRequest(applicationId = 133L, updateSequenceNumber = 30)
+    val response = UpdateApplicationVersionResponse(LocalDateTime.of(2026, 12, 3, 12, 0), 31)
+
+    "use the rds cande connector when stubbing is disabled" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = false"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      when(mockCandeConnector.updateApplicationVersion(request)(hc))
+        .thenReturn(Future.successful(response))
+
+      service.updateApplicationVersion(request).futureValue shouldBe response
+      verify(mockCandeConnector, times(1)).updateApplicationVersion(request)(hc)
+      verifyNoInteractions(mockStubsConnector)
+    }
+
+    "use the stubs connector when stubbing is enabled" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = true"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      when(mockStubsConnector.updateApplicationVersion(request)(hc))
+        .thenReturn(Future.successful(response))
+
+      service.updateApplicationVersion(request).futureValue shouldBe response
+      verify(mockStubsConnector, times(1)).updateApplicationVersion(request)(hc)
+      verifyNoInteractions(mockCandeConnector)
+    }
+  }
+
   "EuVatCandeService.getSubmissionDateTime" should {
     val response = SubmissionDateResponse("2025-01-31")
 

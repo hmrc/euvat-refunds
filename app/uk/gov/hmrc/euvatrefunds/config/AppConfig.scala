@@ -41,3 +41,9 @@ class AppConfig @Inject() (config: Configuration):
   lazy val upscanMaximumFileSize: Long = config.get[Long]("upscan.maximumFileSize")
   lazy val validationStatusTtl: FiniteDuration = config.get[FiniteDuration]("mongodb.validationStatus.ttl")
   lazy val replaceIndexes: Boolean = config.get[Boolean]("mongodb.replaceIndexes")
+  lazy val chrisSubmissionUrl: String = baseUrl("chris") + config.get[String]("microservice.services.chris.submissionPath")
+  lazy val chrisVendorUri: String = config.get[String]("chris.vendor.uri")
+  lazy val chrisVendorName: String = config.get[String]("chris.vendor.name")
+  lazy val chrisVendorProduct: String = config.get[String]("chris.vendor.product")
+  lazy val chrisVendorVersion: String = config.get[String]("chris.vendor.version")
+  lazy val exemptVatRegistrationNumbers: Set[String] = config.get[Seq[String]]("chris.exemptVatRegistrationNumbers").toSet

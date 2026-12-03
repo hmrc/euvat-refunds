@@ -234,6 +234,14 @@ class EuVatCandeService @Inject() (
     }
   }
 
+  def updateApplicationVersion(request: UpdateApplicationVersionRequest)(implicit hc: HeaderCarrier): Future[UpdateApplicationVersionResponse] = {
+    if (candeStubbed) {
+      euVatStubsConnector.updateApplicationVersion(request)
+    } else {
+      rdsCandeProxyConnector.updateApplicationVersion(request)
+    }
+  }
+
   def getApplicationCounts(applicationId: Long)(implicit hc: HeaderCarrier): Future[ApplicationCountsResponse] = {
     if (candeStubbed) {
       euVatStubsConnector.getApplicationCounts(applicationId)

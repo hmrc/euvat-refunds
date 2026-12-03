@@ -188,6 +188,12 @@ class EuVatStubsConnector @Inject() (
       .get(url"$baseUrl/get-application-for-submission/$applicationId")
       .execute[GetApplicationForSubmissionResponse]
 
+  def updateApplicationVersion(request: UpdateApplicationVersionRequest)(implicit hc: HeaderCarrier): Future[UpdateApplicationVersionResponse] =
+    http
+      .post(url"$baseUrl/update-application-version")
+      .withBody(Json.toJson(request))
+      .execute[UpdateApplicationVersionResponse]
+
   def getApplicationCounts(applicationId: Long)(implicit hc: HeaderCarrier): Future[ApplicationCountsResponse] =
     http
       .get(url"$baseUrl/get-application-counts/$applicationId")

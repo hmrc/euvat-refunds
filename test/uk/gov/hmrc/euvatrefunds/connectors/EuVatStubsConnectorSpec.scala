@@ -943,4 +943,29 @@ class EuVatStubsConnectorSpec
     }
   }
 
+  "EuVatStubsConnector.updateApplicationVersion" should {
+    val request = UpdateApplicationVersionRequest(applicationId = 133L, updateSequenceNumber = 30)
+    val response = UpdateApplicationVersionResponse(LocalDateTime.parse("2026-12-03T12:00:00"), 31)
+
+    "post the application version update to euvat-stubs" in {
+      stubFor(
+        post(urlEqualTo("/euvat-stubs/update-application-version"))
+          .withRequestBody(equalToJson(Json.toJson(request).toString))
+          .willReturn(aResponse().withStatus(200).withBody(Json.toJson(response).toString))
+      )
+
+      connector.updateApplicationVersion(request).futureValue shouldBe response
+    }
+
+    "return error when euvat-stubs returns 500" in {
+      stubFor(
+        post(urlEqualTo("/euvat-stubs/update-application-version"))
+          .withRequestBody(equalToJson(Json.toJson(request).toString))
+          .willReturn(aResponse().withStatus(500))
+      )
+
+      connector.updateApplicationVersion(request).failed.futureValue shouldBe a[UpstreamErrorResponse]
+    }
+  }
+
 }
