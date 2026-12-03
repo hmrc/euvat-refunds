@@ -117,8 +117,7 @@ class EuVatFileUploadService @Inject() (repository: UploadRepository, euVatCande
       "jpeg",
       "jpg",
       "tiff",
-      "tif",
-      "zip"
+      "tif"
     )
 
   private def getFileType(

@@ -66,8 +66,8 @@ class UploadDetailsSpec extends AnyWordSpec with Matchers:
       val largeFileSize = Int.MaxValue.toLong + 1
 
       val json = Json.obj(
-        "fileName"        -> "large-file.zip",
-        "fileMimeType"    -> "application/zip",
+        "fileName"        -> "large-file.jpeg",
+        "fileMimeType"    -> "application/jpeg",
         "uploadTimestamp" -> "2018-04-24T09:30:00Z",
         "checksum"        -> "checksum",
         "size"            -> largeFileSize

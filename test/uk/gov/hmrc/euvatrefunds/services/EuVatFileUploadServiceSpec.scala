@@ -880,8 +880,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
           "jpeg",
           "jpg",
           "tiff",
-          "tif",
-          "zip"
+          "tif"
         )
 
       val capturedFileTypes =
