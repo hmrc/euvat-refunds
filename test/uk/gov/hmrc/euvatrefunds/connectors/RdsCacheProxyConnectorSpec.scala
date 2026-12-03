@@ -25,8 +25,9 @@ import play.api.Configuration
 import play.api.libs.json.Json
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.models.responses.TraderKnownFactsResponse
+import uk.gov.hmrc.http.UpstreamErrorResponse
 import uk.gov.hmrc.http.test.{HttpClientV2Support, WireMockSupport}
-import uk.gov.hmrc.http.{HeaderCarrier, UpstreamErrorResponse}
+import uk.gov.hmrc.http.HeaderCarrier
 
 import scala.concurrent.ExecutionContext.Implicits.global
 
@@ -75,10 +76,37 @@ class RdsCacheProxyConnectorSpec
       connector.getTraderKnownFacts().futureValue shouldBe sampleFacts
     }
 
-    "return error when rds-cache-proxy returns 404" in {
+    "propagate a 404 response from rds-cache-proxy" in {
       stubFor(
-        get(urlEqualTo("/traders/999999999"))
+        get(urlEqualTo("/rds-datacache-proxy/euvat/traders/get-known-facts"))
           .willReturn(aResponse().withStatus(404))
+      )
+
+      connector.getTraderKnownFacts().failed.futureValue shouldBe a[UpstreamErrorResponse]
+    }
+
+    "fail to decode a 204 response from rds-cache-proxy" in {
+      stubFor(
+        get(urlEqualTo("/rds-datacache-proxy/euvat/traders/get-known-facts"))
+          .willReturn(aResponse().withStatus(204))
+      )
+
+      connector.getTraderKnownFacts().failed.futureValue shouldBe a[Exception]
+    }
+
+    "fail to decode a null response from rds-cache-proxy" in {
+      stubFor(
+        get(urlEqualTo("/rds-datacache-proxy/euvat/traders/get-known-facts"))
+          .willReturn(aResponse().withStatus(200).withBody("null"))
+      )
+
+      connector.getTraderKnownFacts().failed.futureValue shouldBe a[Exception]
+    }
+
+    "fail when rds-cache-proxy returns an unexpected error" in {
+      stubFor(
+        get(urlEqualTo("/rds-datacache-proxy/euvat/traders/get-known-facts"))
+          .willReturn(aResponse().withStatus(500))
       )
 
       connector.getTraderKnownFacts().failed.futureValue shouldBe a[UpstreamErrorResponse]

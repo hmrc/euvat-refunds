@@ -60,7 +60,7 @@ class EuVatCacheServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
 
       val result = service.retrieveTraderKnownFacts("123456").futureValue
 
-      result shouldBe expectedResponse
+      result shouldBe Some(expectedResponse)
       verify(mockCacheConnector, times(1)).getTraderKnownFacts()(any())
     }
 
@@ -87,7 +87,7 @@ class EuVatCacheServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
 
       val result = service.retrieveTraderKnownFacts("123456").futureValue
 
-      result shouldBe expectedResponse
+      result shouldBe Some(expectedResponse)
       verify(mockStubsConnector, times(1)).getTraderKnownFacts(any())(any())
     }
 
@@ -114,5 +114,6 @@ class EuVatCacheServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
         ex shouldBe failure
       }
     }
+
   }
 }
