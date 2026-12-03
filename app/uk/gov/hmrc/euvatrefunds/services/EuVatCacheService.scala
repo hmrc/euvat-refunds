@@ -22,21 +22,21 @@ import uk.gov.hmrc.euvatrefunds.connectors.{EuVatStubsConnector, RdsCacheProxyCo
 import uk.gov.hmrc.euvatrefunds.models.responses.TraderKnownFactsResponse
 import uk.gov.hmrc.http.HeaderCarrier
 
-import scala.concurrent.Future
+import scala.concurrent.{ExecutionContext, Future}
 
 class EuVatCacheService @Inject() (
   rdsDatacacheProxyConnector: RdsCacheProxyConnector,
   euVatStubsConnector: EuVatStubsConnector,
   configuration: Configuration
-) {
+)(implicit ec: ExecutionContext) {
 
   private val cacheStubbed: Boolean = configuration.get[Boolean]("feature-switch.rds-datacache-stubbed")
 
-  def retrieveTraderKnownFacts(vrn: String)(implicit hc: HeaderCarrier): Future[TraderKnownFactsResponse] = {
+  def retrieveTraderKnownFacts(vrn: String)(implicit hc: HeaderCarrier): Future[Option[TraderKnownFactsResponse]] = {
     if (cacheStubbed) {
-      euVatStubsConnector.getTraderKnownFacts(vrn)
+      euVatStubsConnector.getTraderKnownFacts(vrn).map(Option(_))
     } else {
-      rdsDatacacheProxyConnector.getTraderKnownFacts()
+      rdsDatacacheProxyConnector.getTraderKnownFacts().map(Option(_))
     }
   }
 

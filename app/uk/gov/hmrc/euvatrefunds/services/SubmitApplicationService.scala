@@ -1,0 +1,131 @@
+/*
+ * Copyright 2026 HM Revenue & Customs
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package uk.gov.hmrc.euvatrefunds.services
+
+import com.google.inject.Inject
+import play.api.Logging
+import uk.gov.hmrc.euvatrefunds.config.AppConfig
+import uk.gov.hmrc.euvatrefunds.models.requests.UpdateApplicationVersionRequest
+import uk.gov.hmrc.euvatrefunds.models.responses.*
+import uk.gov.hmrc.euvatrefunds.services.chrisUtils.{SchemaValidator, SubmissionMessageGenerator}
+import uk.gov.hmrc.http.HeaderCarrier
+
+import java.time.LocalDateTime
+import scala.concurrent.{ExecutionContext, Future}
+
+class SubmitApplicationService @Inject() (
+  candeService: EuVatCandeService,
+  cacheService: EuVatCacheService,
+  messageGenerator: SubmissionMessageGenerator,
+  schemaValidator: SchemaValidator,
+  appConfig: AppConfig
+)(implicit ec: ExecutionContext)
+    extends Logging {
+
+  private case class ApplicationSubmissionData(
+    application: SubmissionApplicationDetails,
+    imports: List[SubmissionImportationDetails],
+    purchases: List[SubmissionPurchaseDetails],
+    attachments: List[SubmissionAttachmentDetails]
+  )
+
+  def submit(
+    applicationId: Long,
+    identifierName: String,
+    identifierValue: String
+  )(implicit hc: HeaderCarrier): Future[SubmitApplicationResponse] =
+    for {
+      submissionData <- getApplication(applicationId)
+      application = submissionData.application
+      applicationNumber   <- required(application.applicationNumber, "application number")
+      applicantVrn        <- required(application.applicantVatRegNumber, "applicant VAT registration number")
+      applicantKnownFacts <- retrieveApplicantFacts(identifierName, identifierValue, applicantVrn)
+      agentKnownFacts     <- retrieveAgentFacts(application, identifierName, identifierValue)
+      version             <- candeService.updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, application.updateSeqNumber))
+      generated = messageGenerator.generate(
+                    application,
+                    version.applicationVersion,
+                    applicantKnownFacts,
+                    agentKnownFacts,
+                    submissionData.imports,
+                    submissionData.purchases,
+                    submissionData.attachments,
+                    if (appConfig.exemptVatRegistrationNumbers.contains(applicantVrn)) "GB" else "XI"
+                  )
+      _ = schemaValidator.validateFiscalis(generated.fiscalisXml)
+      _ = schemaValidator.validateEnvelope(generated.envelopeXml)
+      submissionDate <- candeService.getSubmissionDateTime(applicationId)
+      // ChRIS transport is deferred to a follow-up ticket; this flow currently ends after validation.
+    } yield SubmitApplicationResponse(applicationNumber, LocalDateTime.parse(submissionDate.submissionDate))
+
+  private def getApplication(applicationId: Long)(implicit hc: HeaderCarrier): Future[ApplicationSubmissionData] =
+    candeService.getApplicationForSubmission(applicationId).flatMap { response =>
+      response.applicationDetails.find(_.applicationId == applicationId) match {
+        case Some(application) =>
+          Future.successful(
+            ApplicationSubmissionData(
+              application = application,
+              imports     = response.importationDetails,
+              purchases   = response.purchaseDetails,
+              attachments = response.attachmentDetails
+            )
+          )
+        case None => Future.failed(new IllegalStateException(s"Application not found: $applicationId"))
+      }
+    }
+
+  private def retrieveApplicantFacts(
+    identifierName: String,
+    identifierValue: String,
+    applicantVrn: String
+  )(implicit hc: HeaderCarrier): Future[Option[TraderKnownFactsResponse]] =
+    if (identifierName.equalsIgnoreCase("VatRegNo") && identifierValue == applicantVrn) {
+      cacheService.retrieveTraderKnownFacts(applicantVrn)
+    } else {
+      Future.failed(
+        new IllegalStateException(
+          "Known-facts lookup for an applicant VRN other than the authenticated VRN is not supported by rds-datacache-proxy"
+        )
+      )
+    }
+
+  private def retrieveAgentFacts(
+    application: SubmissionApplicationDetails,
+    identifierName: String,
+    identifierValue: String
+  )(implicit hc: HeaderCarrier): Future[Option[TraderKnownFactsResponse]] =
+    application.representativeId match {
+      case None => Future.successful(None)
+      case Some(agentVrn) if identifierName.toLowerCase.contains("agent") && identifierValue == agentVrn =>
+        cacheService.retrieveTraderKnownFacts(agentVrn)
+      case Some(_) =>
+        Future.failed(
+          new IllegalStateException(
+            "Known-facts lookup for the agent VRN is not supported by rds-datacache-proxy for this authenticated applicant"
+          )
+        )
+    }
+
+  private def required[A](value: Option[A], description: String): Future[A] =
+    value
+      .filter {
+        case string: String => string.trim.nonEmpty
+        case _              => true
+      }
+      .map(Future.successful)
+      .getOrElse(Future.failed(new IllegalStateException(s"Missing required $description")))
+}
