@@ -188,10 +188,10 @@ class UploadRepository @Inject() (
           )
         )
 
-  private def deleteUpload(
+  def deleteUpload(
     applicationId: Long,
     reference: String
-  ): Future[Unit] =
+  ): Future[Boolean] =
     collection
       .deleteOne(
         and(
@@ -200,7 +200,7 @@ class UploadRepository @Inject() (
         )
       )
       .toFuture()
-      .map(_ => ())
+      .map(_.getDeletedCount > 0)
 
   private def insert(
     upload: UploadRecord

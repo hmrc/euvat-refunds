@@ -763,6 +763,74 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
     }
   }
 
+  "deleteUpload" should {
+
+    "delete the upload matching the application ID and reference" in {
+      insert(awaitingUpload)
+
+      repository
+        .deleteUpload(
+          applicationId = applicationId,
+          reference     = awaitingUpload.reference
+        )
+        .futureValue shouldBe true
+
+      repository
+        .find(awaitingUpload.uploadId)
+        .futureValue shouldBe None
+    }
+
+    "keep the application's other uploads" in {
+      val ready =
+        readyUpload(
+          uploadId  = "upload-ready",
+          reference = "reference-ready"
+        )
+
+      insert(awaitingUpload)
+      insert(ready)
+
+      repository
+        .deleteUpload(
+          applicationId = applicationId,
+          reference     = awaitingUpload.reference
+        )
+        .futureValue shouldBe true
+
+      assertUploadEquals(
+        repository
+          .find(ready.uploadId)
+          .futureValue
+          .value,
+        ready
+      )
+    }
+
+    "return false and keep the upload when it belongs to another application" in {
+      insert(awaitingUpload)
+
+      repository
+        .deleteUpload(
+          applicationId = anotherApplicationId,
+          reference     = awaitingUpload.reference
+        )
+        .futureValue shouldBe false
+
+      repository
+        .find(awaitingUpload.uploadId)
+        .futureValue shouldBe Some(awaitingUpload)
+    }
+
+    "return false when the reference does not exist" in {
+      repository
+        .deleteUpload(
+          applicationId = applicationId,
+          reference     = "unknown-reference"
+        )
+        .futureValue shouldBe false
+    }
+  }
+
   "indexes" should {
 
     "define the TTL index on updatedAt" in {

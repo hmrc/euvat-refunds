@@ -188,3 +188,21 @@ class FileUploadController @Inject() (
           InternalServerError("Currently experiencing issues with our service")
         }
     }
+
+  def deleteUpload(applicationId: Long, reference: String): Action[AnyContent] =
+    authorise.async { _ =>
+      uploadSummaryService
+        .deleteUpload(applicationId, reference)
+        .map {
+          case true =>
+            logger.info(s"Deleted upload $reference for applicationId: $applicationId")
+            NoContent
+          case false =>
+            logger.warn(s"No upload $reference found for applicationId: $applicationId")
+            NotFound(s"No upload found with reference $reference for applicationId: $applicationId")
+        }
+        .recover { case ex =>
+          logger.error(s"Error deleting upload $reference for applicationId: $applicationId: ${ex.getMessage}", ex)
+          InternalServerError("Currently experiencing issues with our service")
+        }
+    }
