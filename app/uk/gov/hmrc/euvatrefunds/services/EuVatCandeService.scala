@@ -226,6 +226,14 @@ class EuVatCandeService @Inject() (
     }
   }
 
+  def getApplicationForSubmission(applicationId: Long)(implicit hc: HeaderCarrier): Future[GetApplicationForSubmissionResponse] = {
+    if (candeStubbed) {
+      euVatStubsConnector.getApplicationForSubmission(applicationId)
+    } else {
+      rdsCandeProxyConnector.getApplicationForSubmission(applicationId)
+    }
+  }
+
   def getApplicationCounts(applicationId: Long)(implicit hc: HeaderCarrier): Future[ApplicationCountsResponse] = {
     if (candeStubbed) {
       euVatStubsConnector.getApplicationCounts(applicationId)

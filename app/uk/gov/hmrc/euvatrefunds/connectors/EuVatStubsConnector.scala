@@ -183,6 +183,11 @@ class EuVatStubsConnector @Inject() (
       .withBody(Json.toJson(request))
       .execute[DeleteAttachmentResponse]
 
+  def getApplicationForSubmission(applicationId: Long)(implicit hc: HeaderCarrier): Future[GetApplicationForSubmissionResponse] =
+    http
+      .get(url"$baseUrl/get-application-for-submission/$applicationId")
+      .execute[GetApplicationForSubmissionResponse]
+
   def getApplicationCounts(applicationId: Long)(implicit hc: HeaderCarrier): Future[ApplicationCountsResponse] =
     http
       .get(url"$baseUrl/get-application-counts/$applicationId")
