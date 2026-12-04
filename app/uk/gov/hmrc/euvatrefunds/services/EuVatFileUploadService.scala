@@ -83,6 +83,15 @@ class EuVatFileUploadService @Inject() (repository: UploadRepository, euVatCande
         }
       }
 
+  def deleteUpload(
+    applicationId: Long,
+    reference: String
+  ): Future[Boolean] =
+    repository.deleteUpload(
+      applicationId = applicationId,
+      reference     = reference
+    )
+
   def addUploadedAttachment(
     applicationId: Long,
     uploadId: String,
