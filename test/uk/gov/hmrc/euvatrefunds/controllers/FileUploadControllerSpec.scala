@@ -510,4 +510,78 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
       status(result) shouldBe INTERNAL_SERVER_ERROR
     }
   }
+
+  "FileUploadController.deleteUpload" should {
+
+    val applicationId =
+      1234L
+
+    val reference =
+      "ref-1"
+
+    val request =
+      FakeRequest(
+        DELETE,
+        s"/$applicationId/delete-upload/$reference"
+      )
+
+    "return 204 when the upload is deleted" in {
+      when(
+        fileUploadService
+          .deleteUpload(
+            mockitoEq(applicationId),
+            mockitoEq(reference)
+          )
+      ).thenReturn(
+        Future.successful(true)
+      )
+
+      val result =
+        controller
+          .deleteUpload(applicationId, reference)(request)
+
+      status(result) shouldBe NO_CONTENT
+    }
+
+    "return 404 when there is no upload with that reference" in {
+      when(
+        fileUploadService
+          .deleteUpload(applicationId, reference)
+      ).thenReturn(
+        Future.successful(false)
+      )
+
+      val result =
+        controller
+          .deleteUpload(applicationId, reference)(request)
+
+      status(result) shouldBe NOT_FOUND
+
+      contentAsString(result) should include(
+        s"No upload found with reference $reference"
+      )
+    }
+
+    "return 500 when the service fails" in {
+      when(
+        fileUploadService
+          .deleteUpload(applicationId, reference)
+      ).thenReturn(
+        Future.failed(
+          new RuntimeException("Service error")
+        )
+      )
+
+      val result =
+        controller
+          .deleteUpload(applicationId, reference)(request)
+
+      status(result) shouldBe
+        INTERNAL_SERVER_ERROR
+
+      contentAsString(result) should include(
+        "Currently experiencing issues with our service"
+      )
+    }
+  }
 }
