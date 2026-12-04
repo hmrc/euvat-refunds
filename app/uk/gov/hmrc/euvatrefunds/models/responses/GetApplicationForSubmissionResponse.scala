@@ -59,9 +59,9 @@ object SubmissionApplicationDetails {
 
 case class SubmissionImportationDetails(
   itemNumber: Option[Int],
-  goodsDescriptionCode: Option[String],
+  goodsDescriptionCategory: Option[String],
   goodsDescriptionText: Option[String],
-  goodsDescriptionSubCode: Option[String],
+  goodsDescriptionSubCategory: Option[String],
   sadReferenceNumber: Option[String],
   hasSadReferenceNumber: Option[String],
   referenceInformation: Option[String],
@@ -83,9 +83,9 @@ object SubmissionImportationDetails {
 
 case class SubmissionPurchaseDetails(
   itemNumber: Option[Int],
-  goodsDescriptionCode: Option[String],
+  goodsDescriptionCategory: Option[String],
   goodsDescriptionText: Option[String],
-  goodsDescriptionSubCode: Option[String],
+  goodsDescriptionSubCategory: Option[String],
   simplifiedInvoiceIndicator: Option[String],
   supplierName: Option[String],
   supplierAddressLine1: Option[String],
