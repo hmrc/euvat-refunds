@@ -197,3 +197,8 @@ class EuVatStubsConnector @Inject() (
     http
       .get(url"$baseUrl/get-submission-datetime/$applicationId")
       .execute[SubmissionDateResponse]
+
+  def getApplicationHeader(applicationId: Long)(implicit hc: HeaderCarrier): Future[GetApplicationHeaderResponse] =
+    http
+      .get(url"$baseUrl/get-application-header/$applicationId")
+      .execute[GetApplicationHeaderResponse]

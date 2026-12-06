@@ -943,4 +943,28 @@ class EuVatStubsConnectorSpec
     }
   }
 
+  "EuVatStubsConnector.getApplicationHeader" should {
+    val response = Json
+      .parse("""{"applicationHeader":[{"applicationId":133,"updateSeqNumber":1}]}""")
+      .as[GetApplicationHeaderResponse]
+
+    "return the application header when euvat-stubs returns 200" in {
+      stubFor(
+        get(urlEqualTo("/euvat-stubs/get-application-header/133"))
+          .willReturn(aResponse().withStatus(200).withBody(Json.toJson(response).toString))
+      )
+
+      connector.getApplicationHeader(133L).futureValue shouldBe response
+    }
+
+    "return error when euvat-stubs returns 500" in {
+      stubFor(
+        get(urlEqualTo("/euvat-stubs/get-application-header/133"))
+          .willReturn(aResponse().withStatus(500))
+      )
+
+      connector.getApplicationHeader(133L).failed.futureValue shouldBe a[UpstreamErrorResponse]
+    }
+  }
+
 }

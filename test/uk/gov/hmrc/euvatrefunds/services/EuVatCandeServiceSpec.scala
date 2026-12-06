@@ -1782,4 +1782,36 @@ class EuVatCandeServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
     }
   }
 
+  "EuVatCandeService.getApplicationHeader" should {
+    val response = play.api.libs.json.Json
+      .parse("""{"applicationHeader":[{"applicationId":133,"updateSeqNumber":1}]}""")
+      .as[GetApplicationHeaderResponse]
+
+    "return the response from the rds cande connector" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = false"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      when(mockCandeConnector.getApplicationHeader(any[Long]())(any()))
+        .thenReturn(Future.successful(response))
+
+      service.getApplicationHeader(133L).futureValue shouldBe response
+      verify(mockCandeConnector, times(1)).getApplicationHeader(any[Long]())(any())
+    }
+
+    "return the response from the stubs connector" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = true"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      when(mockStubsConnector.getApplicationHeader(any[Long]())(any()))
+        .thenReturn(Future.successful(response))
+
+      service.getApplicationHeader(133L).futureValue shouldBe response
+      verify(mockStubsConnector, times(1)).getApplicationHeader(any[Long]())(any())
+    }
+  }
+
 }
