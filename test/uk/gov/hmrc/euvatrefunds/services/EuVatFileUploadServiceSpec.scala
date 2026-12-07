@@ -498,6 +498,60 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
     }
   }
 
+  "EuVatFileUploadService.deleteUpload" should {
+
+    "return true when the upload was deleted" in {
+      when(
+        repository.deleteUpload(
+          applicationId,
+          reference
+        )
+      ).thenReturn(
+        Future.successful(true)
+      )
+
+      service
+        .deleteUpload(applicationId, reference)
+        .futureValue shouldBe true
+    }
+
+    "return false when there was no upload to delete" in {
+      when(
+        repository.deleteUpload(
+          applicationId,
+          reference
+        )
+      ).thenReturn(
+        Future.successful(false)
+      )
+
+      service
+        .deleteUpload(applicationId, reference)
+        .futureValue shouldBe false
+    }
+
+    "propagate a repository failure" in {
+      val exception =
+        new RuntimeException(
+          "Mongo delete failed"
+        )
+
+      when(
+        repository.deleteUpload(
+          applicationId,
+          reference
+        )
+      ).thenReturn(
+        Future.failed(exception)
+      )
+
+      service
+        .deleteUpload(applicationId, reference)
+        .failed
+        .futureValue shouldBe exception
+    }
+  }
+
   "EuVatFileUploadService.addUploadedAttachment" should {
 
     "build the Cande request from the Ready upload and additional details" in {
