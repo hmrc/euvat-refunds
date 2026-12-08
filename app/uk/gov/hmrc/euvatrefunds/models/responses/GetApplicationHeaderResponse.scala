@@ -21,7 +21,7 @@ import java.time.LocalDateTime
 
 case class ApplicationHeader(
   applicationId: Long,
-  applicationNumber: Option[Int],
+  applicationNumber: Option[String],
   refundingCountryCode: Option[String],
   periodStartDate: Option[LocalDateTime],
   periodEndDate: Option[LocalDateTime],

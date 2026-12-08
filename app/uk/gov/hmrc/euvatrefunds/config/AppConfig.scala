@@ -20,6 +20,8 @@ import play.api.Configuration
 
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.duration.FiniteDuration
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @Singleton
 class AppConfig @Inject() (config: Configuration):
@@ -41,3 +43,8 @@ class AppConfig @Inject() (config: Configuration):
   lazy val upscanMaximumFileSize: Long = config.get[Long]("upscan.maximumFileSize")
   lazy val validationStatusTtl: FiniteDuration = config.get[FiniteDuration]("mongodb.validationStatus.ttl")
   lazy val replaceIndexes: Boolean = config.get[Boolean]("mongodb.replaceIndexes")
+
+  lazy val refundCanCreateVrns: Seq[String] = config.getOptional[Seq[String]]("settings.refund.can.create.vrns").getOrElse(Seq.empty)
+  lazy val refundCanAmendVrns: Seq[String] = config.getOptional[Seq[String]]("settings.refund.can.amend.vrns").getOrElse(Seq.empty)
+  lazy val helpdeskVrns: Seq[String] = config.getOptional[Seq[String]]("helpdeskVrn.vrns").getOrElse(Seq.empty)
+  lazy val lastVatReturnDate: LocalDate = LocalDate.parse(config.get[String]("lastVatReturnDate"), DateTimeFormatter.ofPattern("ddMMyyyy"))

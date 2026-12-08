@@ -32,3 +32,5 @@ GET       /get-submission-datetime/:applicationId                         uk.gov
 POST      /:applicationId/upscan-callback                                 uk.gov.hmrc.euvatrefunds.controllers.UpscanCallbackController.callback(applicationId: Long)
 GET       /:uploadId/upload-status                                        uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.getUploadStatus(uploadId: String)
 POST      /:applicationId/uploads/:uploadId/add-attachment                uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.addUploadedAttachment(applicationId: Long, uploadId: String)
+GET       /get-application-header/:applicationId                          uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getApplicationHeader(applicationId: Long)
+GET       /final-validation/:applicationId                                uk.gov.hmrc.euvatrefunds.controllers.FinalValidationController.finalValidation(applicationId: Long)
