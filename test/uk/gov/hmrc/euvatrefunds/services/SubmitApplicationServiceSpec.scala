@@ -28,6 +28,7 @@ import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.models.requests.UpdateApplicationVersionRequest
 import uk.gov.hmrc.euvatrefunds.models.responses.*
 import uk.gov.hmrc.euvatrefunds.services.chrisUtils.{GeneratedSubmission, SchemaValidator, SubmissionMessageGenerator}
+import uk.gov.hmrc.euvatrefunds.services.encryption.AesEncryption
 import uk.gov.hmrc.http.HeaderCarrier
 
 import java.time.LocalDateTime
@@ -88,7 +89,8 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     candeService: EuVatCandeService,
     cacheService: EuVatCacheService,
     generator: SubmissionMessageGenerator,
-    validator: SchemaValidator
+    validator: SchemaValidator,
+    aesEncryption: AesEncryption
   )
 
   private def harness(
@@ -99,6 +101,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     val cacheService = mock[EuVatCacheService]
     val generator = mock[SubmissionMessageGenerator]
     val validator = mock[SchemaValidator]
+    val aesEncryption = mock[AesEncryption]
     val exemptVrnConfig = if (exemptApplicantVrn) """["123456789"]""" else "[]"
     val configuration = Configuration(
       ConfigFactory.parseString(
@@ -114,6 +117,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       cacheService,
       generator,
       validator,
+      aesEncryption,
       new AppConfig(configuration)
     )
 
@@ -138,7 +142,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       )
     ).thenReturn(generated)
 
-    Harness(service, candeService, cacheService, generator, validator)
+    Harness(service, candeService, cacheService, generator, validator, aesEncryption)
   }
 
   "SubmitApplicationService.submit" should {
@@ -163,6 +167,99 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       verify(h.validator).validateFiscalis(generated.fiscalisXml)
       verify(h.validator).validateEnvelope(generated.envelopeXml)
       verify(h.candeService).getSubmissionDateTime(applicationId)(hc)
+      verify(h.aesEncryption, never()).decrypt(any[String])
+    }
+
+    "decrypt encrypted bank details before generating the submission XML" in {
+      val encryptedApplication = application.copy(
+        ibanCode         = Some("encrypted-iban"),
+        bicCode          = Some("encrypted-bic"),
+        cipherText       = Some("encrypted-cipher-text"),
+        encryptionStatus = Some("E")
+      )
+      val decryptedApplication = encryptedApplication.copy(
+        ibanCode         = Some("GB00TESTIBANXX"),
+        bicCode          = Some("TESTBIC"),
+        cipherText       = Some("knowntext"),
+        encryptionStatus = Some("M")
+      )
+      val h = harness()
+
+      when(h.candeService.getApplicationForSubmission(applicationId)(hc))
+        .thenReturn(Future.successful(submissionResponse.copy(applicationDetails = List(encryptedApplication))))
+      when(h.aesEncryption.decrypt("encrypted-iban")).thenReturn("GB00TESTIBANXX")
+      when(h.aesEncryption.decrypt("encrypted-bic")).thenReturn("TESTBIC")
+      when(h.aesEncryption.decrypt("encrypted-cipher-text")).thenReturn("knowntext")
+      when(
+        h.generator.generate(
+          decryptedApplication,
+          applicationVersion,
+          None,
+          None,
+          imports,
+          purchases,
+          attachments,
+          "XI"
+        )
+      ).thenReturn(generated)
+
+      h.service.submit(applicationId, "VatRegNo", "123456789").futureValue shouldBe
+        SubmitApplicationResponse("GB12345", submissionDateTime)
+
+      verify(h.aesEncryption).decrypt("encrypted-iban")
+      verify(h.aesEncryption).decrypt("encrypted-bic")
+      verify(h.aesEncryption).decrypt("encrypted-cipher-text")
+      verify(h.generator).generate(
+        decryptedApplication,
+        applicationVersion,
+        None,
+        None,
+        imports,
+        purchases,
+        attachments,
+        "XI"
+      )
+    }
+
+    "stop processing if encrypted bank details cannot be decrypted" in {
+      val encryptedApplication = application.copy(
+        ibanCode         = Some("invalid-ciphertext"),
+        encryptionStatus = Some("E")
+      )
+      val h = harness()
+      val decryptionFailure = new IllegalArgumentException("Invalid encrypted value")
+
+      when(h.candeService.getApplicationForSubmission(applicationId)(hc))
+        .thenReturn(Future.successful(submissionResponse.copy(applicationDetails = List(encryptedApplication))))
+      when(h.aesEncryption.decrypt("invalid-ciphertext")).thenThrow(decryptionFailure)
+
+      h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue shouldBe decryptionFailure
+
+      verify(h.candeService, never()).updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc)
+      verify(h.generator, never()).generate(
+        any[SubmissionApplicationDetails],
+        any[LocalDateTime],
+        any[Option[TraderKnownFactsResponse]],
+        any[Option[TraderKnownFactsResponse]],
+        any[List[SubmissionImportationDetails]],
+        any[List[SubmissionPurchaseDetails]],
+        any[List[SubmissionAttachmentDetails]],
+        any[String]
+      )
+    }
+
+    "reject an unsupported bank details encryption status" in {
+      val applicationWithUnsupportedStatus = application.copy(encryptionStatus = Some("X"))
+      val h = harness()
+
+      when(h.candeService.getApplicationForSubmission(applicationId)(hc))
+        .thenReturn(Future.successful(submissionResponse.copy(applicationDetails = List(applicationWithUnsupportedStatus))))
+
+      val failure = h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue
+
+      failure            shouldBe a[IllegalStateException]
+      failure.getMessage shouldBe "Unsupported bank-details encryption status: X"
+      verify(h.candeService, never()).updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc)
     }
 
     "fail when submission data retrieval fails" in {

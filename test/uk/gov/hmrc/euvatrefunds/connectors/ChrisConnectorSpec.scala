@@ -28,13 +28,7 @@ import uk.gov.hmrc.http.test.{HttpClientV2Support, WireMockSupport}
 
 import scala.concurrent.ExecutionContext.Implicits.global
 
-class ChrisConnectorSpec
-    extends AnyWordSpec
-    with Matchers
-    with ScalaFutures
-    with IntegrationPatience
-    with WireMockSupport
-    with HttpClientV2Support {
+class ChrisConnectorSpec extends AnyWordSpec with Matchers with ScalaFutures with IntegrationPatience with WireMockSupport with HttpClientV2Support {
 
   private given HeaderCarrier = HeaderCarrier()
 
@@ -55,9 +49,9 @@ class ChrisConnectorSpec
 
   "ChrisConnector.submitEnvelope" should {
     "POST the XML envelope with the configured headers and return the response" in {
-      val envelope      = "<Envelope>payload</Envelope>"
+      val envelope = "<Envelope>payload</Envelope>"
       val correlationId = "correlation-id"
-      val path          = "/chris/submit"
+      val path = "/chris/submit"
 
       stubFor(
         post(urlEqualTo(path))
