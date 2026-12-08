@@ -153,6 +153,16 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       }
     }
 
+    "map an XI application-reference prefix to GB only in the ChRIS envelope" in {
+      val applicationNumber = "XI0000000000865661"
+      val generated = generateSubmission(applicationDetails = application.copy(applicationNumber = Some(applicationNumber)))
+
+      validator.validateFiscalis(generated.fiscalisXml)
+      validator.validateEnvelope(generated.envelopeXml)
+      generated.envelopeXml should include("<msg:ApplicationReference>GB0000000000865661</msg:ApplicationReference>")
+      generated.fiscalisXml should include(s"<vr:ReferenceNumber>$applicationNumber</vr:ReferenceNumber>")
+    }
+
     "serialize absent known facts as empty name and address values" in {
       val generated = generator.generate(
         application,

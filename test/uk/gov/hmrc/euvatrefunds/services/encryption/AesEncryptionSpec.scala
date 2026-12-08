@@ -34,7 +34,7 @@ class AesEncryptionSpec extends AnyWordSpec with Matchers {
   "AesEncryption.decrypt" should {
     "decrypt values encrypted with the frontend's AES-CBC format" in withAesEncryption { decrypt =>
       decrypt.decrypt(encrypt("GB29NWBK60161331926819", includeIv = true)) shouldBe "GB29NWBK60161331926819"
-      decrypt.decrypt(encrypt("TESTBIC", includeIv = true)) shouldBe "TESTBIC"
+      decrypt.decrypt(encrypt("TESTBIC", includeIv = true))                shouldBe "TESTBIC"
     }
 
     "decrypt legacy values stored without the prepended IV" in withAesEncryption { decrypt =>
