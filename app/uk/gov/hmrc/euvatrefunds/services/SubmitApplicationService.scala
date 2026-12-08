@@ -22,6 +22,7 @@ import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.models.requests.UpdateApplicationVersionRequest
 import uk.gov.hmrc.euvatrefunds.models.responses.*
 import uk.gov.hmrc.euvatrefunds.services.chrisUtils.{SchemaValidator, SubmissionMessageGenerator}
+import uk.gov.hmrc.euvatrefunds.services.encryption.AesEncryption
 import uk.gov.hmrc.http.HeaderCarrier
 
 import java.time.LocalDateTime
@@ -32,6 +33,7 @@ class SubmitApplicationService @Inject() (
   cacheService: EuVatCacheService,
   messageGenerator: SubmissionMessageGenerator,
   schemaValidator: SchemaValidator,
+  aesEncryption: AesEncryption,
   appConfig: AppConfig
 )(implicit ec: ExecutionContext)
     extends Logging {
@@ -78,7 +80,7 @@ class SubmitApplicationService @Inject() (
         case Some(application) =>
           Future.successful(
             ApplicationSubmissionData(
-              application = application,
+              application = decryptBankDetails(application),
               imports     = response.importationDetails,
               purchases   = response.purchaseDetails,
               attachments = response.attachmentDetails
@@ -86,6 +88,19 @@ class SubmitApplicationService @Inject() (
           )
         case None => Future.failed(new IllegalStateException(s"Application not found: $applicationId"))
       }
+    }
+
+  private def decryptBankDetails(application: SubmissionApplicationDetails): SubmissionApplicationDetails =
+    application.encryptionStatus match {
+      case Some("E") =>
+        application.copy(
+          ibanCode         = application.ibanCode.map(aesEncryption.decrypt),
+          bicCode          = application.bicCode.map(aesEncryption.decrypt),
+          cipherText       = application.cipherText.map(aesEncryption.decrypt),
+          encryptionStatus = Some("M")
+        )
+      case Some("M") | None => application
+      case Some(status)     => throw new IllegalStateException(s"Unsupported bank-details encryption status: $status")
     }
 
   private def retrieveApplicantFacts(
