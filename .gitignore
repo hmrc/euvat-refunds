@@ -2,6 +2,8 @@
 
 !.gitignore
 !.scalafmt.conf
+/conf/application.local.conf
+/conf/keystore.jks
 bin
 .bloop/
 .cache
