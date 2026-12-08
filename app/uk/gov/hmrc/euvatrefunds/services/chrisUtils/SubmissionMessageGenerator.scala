@@ -446,7 +446,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
         )
     application.representativeId.foreach(id => text(document, vatDetails, messageNamespace, "msg:AgentVATNumber", id))
     val appDetails = append(document, metadata, messageNamespace, "msg:ApplicationDetails")
-    text(document, appDetails, messageNamespace, "msg:ApplicationReference", required(application.applicationNumber, "application number"))
+    text(document, appDetails, messageNamespace, "msg:ApplicationReference", envelopeApplicationReference(application))
     text(document, appDetails, messageNamespace, "msg:Amendment", "false")
     text(document, appDetails, messageNamespace, "msg:RefundCountryCode", refundCountry(application))
 
@@ -507,6 +507,12 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
       case "IC" | "XI" | "XJ" => "ES"
       case "MC"               => "FR"
       case country            => country
+    }
+
+  private def envelopeApplicationReference(application: SubmissionApplicationDetails): String =
+    required(application.applicationNumber, "application number") match {
+      case applicationNumber if applicationNumber.startsWith("XI") => s"GB${applicationNumber.drop(2)}"
+      case applicationNumber                                       => applicationNumber
     }
 
   private def required[A](value: Option[A], description: String): A =

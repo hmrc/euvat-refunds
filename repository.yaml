@@ -3,3 +3,8 @@ type: service
 service-type: backend
 digital-service: European Union VAT Refunds
 tags: []
+
+leakDetectionExemptions:
+  - ruleId: 'filename_private_key_11'
+    filePaths:
+      - '/conf/keystore.jks'

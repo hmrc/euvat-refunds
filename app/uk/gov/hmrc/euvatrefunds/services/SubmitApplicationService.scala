@@ -71,7 +71,7 @@ class SubmitApplicationService @Inject() (
       _ = schemaValidator.validateFiscalis(generated.fiscalisXml)
       _ = schemaValidator.validateEnvelope(generated.envelopeXml)
       submissionDate <- candeService.getSubmissionDateTime(applicationId)
-      // ChRIS transport is deferred to a follow-up ticket; this flow currently ends after validation.
+      // TODO: ChRIS transport is deferred to a follow-up ticket; this flow currently ends after validation.
     } yield SubmitApplicationResponse(applicationNumber, LocalDateTime.parse(submissionDate.submissionDate))
 
   private def getApplication(applicationId: Long)(implicit hc: HeaderCarrier): Future[ApplicationSubmissionData] =
