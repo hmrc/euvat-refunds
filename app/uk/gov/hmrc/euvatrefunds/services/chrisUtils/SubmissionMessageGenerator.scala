@@ -250,8 +250,8 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     appendGoodsDescription(
       document,
       information,
-      required(item.goodsDescriptionCode, "import goods description code"),
-      item.goodsDescriptionSubCode,
+      required(item.goodsDescriptionCategory, "import goods description code"),
+      item.goodsDescriptionSubCategory,
       item.goodsDescriptionText,
       application
     )
@@ -288,8 +288,8 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     appendGoodsDescription(
       document,
       information,
-      required(item.goodsDescriptionCode, "purchase goods description code"),
-      item.goodsDescriptionSubCode,
+      required(item.goodsDescriptionCategory, "purchase goods description code"),
+      item.goodsDescriptionSubCategory,
       item.goodsDescriptionText,
       application
     )
