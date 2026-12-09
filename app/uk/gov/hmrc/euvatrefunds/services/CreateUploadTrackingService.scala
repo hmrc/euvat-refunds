@@ -43,12 +43,25 @@ class CreateUploadTrackingService @Inject() (
   clock: Clock
 )(implicit ec: ExecutionContext):
 
-  def createUploadTracking(applicationId: Long, successRedirect: Option[String] = None, errorRedirect: Option[String] = None)(implicit
+  def createUploadTracking(
+    applicationId: Long,
+    successRedirect: Option[String] = None,
+    errorRedirect: Option[String] = None,
+    maximumFileSize: Option[Long] = None
+  )(implicit
     hc: HeaderCarrier
   ): Future[Either[CreateUploadTrackingError, CreateUploadTrackingResponse]] =
     applicationExists(applicationId).flatMap {
       case false => Future.successful(Left(CreateUploadTrackingError.ApplicationNotFound))
-      case true  => startUpload(applicationId, successRedirect, errorRedirect).map(Right(_))
+
+
+      case true =>
+        startUpload(
+          applicationId,
+          successRedirect,
+          errorRedirect,
+          maximumFileSize
+        ).map(Right(_))
     }
 
   private def applicationExists(applicationId: Long)(implicit hc: HeaderCarrier): Future[Boolean] =
@@ -63,7 +76,16 @@ class CreateUploadTrackingService @Inject() (
     for {
       inProgress <- repository.findAwaitingUpload(applicationId)
       initiatedAt = clock.instant()
-      upscanResponse <- upscan.initiate(initiateRequest(applicationId, successRedirect, errorRedirect))
+
+      upscanResponse <-
+        upscan.initiate(
+          initiateRequest(
+            applicationId,
+            successRedirect,
+            errorRedirect,
+            maximumFileSize
+          )
+        )
       newUpload = awaitingUpload(applicationId, upscanResponse, initiatedAt)
       isStored <- repository.replaceAwaitingUpload(newUpload, inProgress.map(_.reference))
       response <-
@@ -77,14 +99,15 @@ class CreateUploadTrackingService @Inject() (
   private def initiateRequest(
     applicationId: Long,
     successRedirect: Option[String],
-    errorRedirect: Option[String]
+    errorRedirect: Option[String],
+    maximumFileSize: Option[Long]
   ): UpscanInitiateRequest =
     UpscanInitiateRequest(
       callbackUrl     = s"${appConfig.upscanCallbackBaseUrl}/$applicationId/upscan-callback",
       successRedirect = successRedirect.getOrElse(appConfig.upscanSuccessRedirect),
       errorRedirect   = errorRedirect.getOrElse(appConfig.upscanErrorRedirect),
       minimumFileSize = appConfig.upscanMinimumFileSize,
-      maximumFileSize = appConfig.upscanMaximumFileSize
+      maximumFileSize = maximumFileSize.fold(appConfig.upscanMaximumFileSize)(_.min(appConfig.upscanMaximumFileSize))
     )
 
   private def awaitingUpload(

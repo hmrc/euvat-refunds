@@ -36,10 +36,15 @@ class FileUploadController @Inject() (
     extends BackendController(cc)
     with Logging:
 
-  def createUploadTracking(applicationId: Long, successRedirect: Option[String], errorRedirect: Option[String]): Action[AnyContent] =
+  def createUploadTracking(
+    applicationId: Long,
+    successRedirect: Option[String],
+    errorRedirect: Option[String],
+    maximumFileSize: Option[Long]
+  ): Action[AnyContent] =
     authorise.async { implicit request =>
       createUploadTrackingService
-        .createUploadTracking(applicationId, successRedirect, errorRedirect)
+        .createUploadTracking(applicationId, successRedirect, errorRedirect, maximumFileSize)
         .map {
           case Right(response) =>
             Created(Json.toJson(response))
