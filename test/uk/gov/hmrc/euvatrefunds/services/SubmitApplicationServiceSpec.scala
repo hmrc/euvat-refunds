@@ -27,6 +27,7 @@ import play.api.Configuration
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.models.requests.UpdateApplicationVersionRequest
 import uk.gov.hmrc.euvatrefunds.models.responses.*
+import uk.gov.hmrc.euvatrefunds.models.{FinalValidationError, FinalValidationException}
 import uk.gov.hmrc.euvatrefunds.services.chrisUtils.{GeneratedSubmission, SchemaValidator, SubmissionMessageGenerator}
 import uk.gov.hmrc.euvatrefunds.services.encryption.AesEncryption
 import uk.gov.hmrc.http.HeaderCarrier
@@ -83,6 +84,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
   private val applicationVersion = LocalDateTime.parse("2026-01-02T03:04:05")
   private val submissionDateTime = LocalDateTime.parse("2026-01-03T04:05:06")
   private val generated = GeneratedSubmission("fiscalis-xml", "envelope-xml", "correlation-id")
+  private val applicantFacts = TraderKnownFactsResponse(123456789)
 
   private case class Harness(
     service: SubmitApplicationService,
@@ -90,11 +92,12 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     cacheService: EuVatCacheService,
     generator: SubmissionMessageGenerator,
     validator: SchemaValidator,
-    aesEncryption: AesEncryption
+    aesEncryption: AesEncryption,
+    finalValidation: FinalValidationService
   )
 
   private def harness(
-    applicantKnownFacts: Option[TraderKnownFactsResponse] = None,
+    applicantKnownFacts: Option[TraderKnownFactsResponse] = Some(applicantFacts),
     exemptApplicantVrn: Boolean = false
   ): Harness = {
     val candeService = mock[EuVatCandeService]
@@ -102,6 +105,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     val generator = mock[SubmissionMessageGenerator]
     val validator = mock[SchemaValidator]
     val aesEncryption = mock[AesEncryption]
+    val finalValidation = mock[FinalValidationService]
     val exemptVrnConfig = if (exemptApplicantVrn) """["123456789"]""" else "[]"
     val configuration = Configuration(
       ConfigFactory.parseString(
@@ -118,8 +122,11 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       generator,
       validator,
       aesEncryption,
+      finalValidation,
       new AppConfig(configuration)
     )
+
+    when(finalValidation.validate(any(), any(), any(), any())).thenReturn(Right(()))
 
     when(candeService.getApplicationForSubmission(applicationId)(hc))
       .thenReturn(Future.successful(submissionResponse))
@@ -142,7 +149,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       )
     ).thenReturn(generated)
 
-    Harness(service, candeService, cacheService, generator, validator, aesEncryption)
+    Harness(service, candeService, cacheService, generator, validator, aesEncryption, finalValidation)
   }
 
   "SubmitApplicationService.submit" should {
@@ -154,10 +161,11 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       result shouldBe SubmitApplicationResponse("GB12345", submissionDateTime)
       verify(h.candeService).getApplicationForSubmission(applicationId)(hc)
       verify(h.candeService).updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc)
+      verify(h.finalValidation).validate(application, purchases, imports, applicantFacts)
       verify(h.generator).generate(
         application,
         applicationVersion,
-        None,
+        Some(applicantFacts),
         None,
         imports,
         purchases,
@@ -194,7 +202,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         h.generator.generate(
           decryptedApplication,
           applicationVersion,
-          None,
+          Some(applicantFacts),
           None,
           imports,
           purchases,
@@ -212,7 +220,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       verify(h.generator).generate(
         decryptedApplication,
         applicationVersion,
-        None,
+        Some(applicantFacts),
         None,
         imports,
         purchases,
@@ -364,7 +372,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         .generate(
           application,
           applicationVersion,
-          None,
+          Some(applicantFacts),
           None,
           imports,
           purchases,
@@ -420,6 +428,28 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       when(h.candeService.getSubmissionDateTime(applicationId)(hc)).thenReturn(Future.failed(dateFailure))
 
       h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue shouldBe dateFailure
+    }
+
+    "stop with a FinalValidationException before any update when final validation fails" in {
+      val h = harness()
+      when(h.finalValidation.validate(any(), any(), any(), any())).thenReturn(Left(FinalValidationError.AlreadySubmitted))
+
+      h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue shouldBe
+        FinalValidationException(FinalValidationError.AlreadySubmitted)
+
+      verify(h.candeService, never()).updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc)
+      verify(h.validator, never()).validateFiscalis(any[String])
+      verify(h.candeService, never()).getSubmissionDateTime(applicationId)(hc)
+    }
+
+    "fail before final validation when applicant known facts are not found" in {
+      val h = harness(applicantKnownFacts = None)
+
+      h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue.getMessage shouldBe
+        "Missing required applicant known facts"
+
+      verify(h.finalValidation, never()).validate(any(), any(), any(), any())
+      verify(h.candeService, never()).updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc)
     }
   }
 }
