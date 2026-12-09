@@ -58,16 +58,14 @@ class ClientDownloadService @Inject() (connector: ClientExchangeProxyConnector)(
       val children = root.getChildNodes
       val intervals = (0 until children.getLength).flatMap { index =>
         val child = children.item(index)
-        if child.getNodeType == org.w3c.dom.Node.ELEMENT_NODE && child.getLocalName == "BusinessServiceInterval" then
-          Some(child.getTextContent.trim)
+        if child.getNodeType == org.w3c.dom.Node.ELEMENT_NODE && child.getLocalName == "BusinessServiceInterval" then Some(child.getTextContent.trim)
         else None
       }.toList
       def positiveInt(value: String): Option[Int] = value.toIntOption.filter(_ > 0)
       for
-        _ <- Option.when(root.getLocalName == "AsynchronousProcessWaitTime")(())
+        _       <- Option.when(root.getLocalName == "AsynchronousProcessWaitTime")(())
         browser <- positiveInt(root.getAttribute("browserInterval").trim)
         parsed = intervals.flatMap(positiveInt)
         _ <- Option.when(intervals.nonEmpty && parsed.size == intervals.size)(())
       yield ProcessWaitTimes(browser, parsed)
-    catch
-      case _: SAXException => None
+    catch case _: SAXException => None

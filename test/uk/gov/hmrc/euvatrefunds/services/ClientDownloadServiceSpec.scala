@@ -39,14 +39,18 @@ class ClientDownloadServiceSpec
     with HttpClientV2Support {
 
   private given HeaderCarrier = HeaderCarrier()
-  private lazy val config = new AppConfig(Configuration(ConfigFactory.parseString(
-    s"""
+  private lazy val config = new AppConfig(
+    Configuration(
+      ConfigFactory.parseString(
+        s"""
        |appName = euvat-refunds
        |microservice.services.client-exchange-proxy.host = "$wireMockHost"
        |microservice.services.client-exchange-proxy.protocol = "http"
        |microservice.services.client-exchange-proxy.port = $wireMockPort
        |""".stripMargin
-  )))
+      )
+    )
+  )
   private lazy val service = new ClientDownloadService(new ClientExchangeProxyConnector(config, httpClientV2))
   private val path = "/client-exchange-proxy/EUVAT/credential-123/agent-456/clientlist"
 
@@ -55,10 +59,13 @@ class ClientDownloadServiceSpec
 
   "ClientDownloadService.initiate" should {
     "initiate the EUVAT client download and return the intervals in order" in {
-      respond(200, """<gwe:AsynchronousProcessWaitTime xmlns:gwe="gwe" browserInterval="8000">
+      respond(
+        200,
+        """<gwe:AsynchronousProcessWaitTime xmlns:gwe="gwe" browserInterval="8000">
                      | <BusinessServiceInterval>1000</BusinessServiceInterval>
                      | <BusinessServiceInterval>2000</BusinessServiceInterval>
-                     |</gwe:AsynchronousProcessWaitTime>""".stripMargin)
+                     |</gwe:AsynchronousProcessWaitTime>""".stripMargin
+      )
 
       service.initiate("credential-123", "agent-456").futureValue shouldBe ProcessWaitTimes(8000, List(1000, 2000))
       verify(getRequestedFor(urlEqualTo(path)))

@@ -55,7 +55,7 @@ class ClientDownloadControllerSpec extends AnyWordSpec with Matchers with Mockit
           .thenReturn(Future.successful(times))
 
         val result = controller(identifier, service).initiate()(FakeRequest(GET, "/agents/client-download"))
-        status(result) shouldBe OK
+        status(result)        shouldBe OK
         contentAsJson(result) shouldBe Json.toJson(times)
         verify(service).initiate(eqTo("credential-123"), eqTo("agent-456"))(any[HeaderCarrier])
       }

@@ -38,14 +38,16 @@ class ClientExchangeProxyConnectorSpec
 
   private given HeaderCarrier = HeaderCarrier()
 
-  private lazy val configuration = Configuration(ConfigFactory.parseString(
-    s"""
+  private lazy val configuration = Configuration(
+    ConfigFactory.parseString(
+      s"""
        |appName = euvat-refunds
        |microservice.services.client-exchange-proxy.host = "$wireMockHost"
        |microservice.services.client-exchange-proxy.protocol = "http"
        |microservice.services.client-exchange-proxy.port = $wireMockPort
        |""".stripMargin
-  ))
+    )
+  )
   private lazy val connector = new ClientExchangeProxyConnector(new AppConfig(configuration), httpClientV2)
   private val path = "/client-exchange-proxy/EUVAT/credential-123/agent-456/clientlist"
 
@@ -72,7 +74,7 @@ class ClientExchangeProxyConnectorSpec
 
         val error = connector.initiate("credential-123", "agent-456").failed.futureValue
         withClue(s"HTTP $status: ") {
-          error shouldBe a[UpstreamErrorResponse]
+          error                                                shouldBe a[UpstreamErrorResponse]
           error.asInstanceOf[UpstreamErrorResponse].statusCode shouldBe status
         }
       }
