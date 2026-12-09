@@ -43,90 +43,36 @@ class CreateUploadTrackingService @Inject() (
   clock: Clock
 )(implicit ec: ExecutionContext):
 
-  def createUploadTracking(
-    applicationId: Long,
-    successRedirect: Option[String] = None,
-    errorRedirect: Option[String] = None
-  )(implicit
+  def createUploadTracking(applicationId: Long, successRedirect: Option[String] = None, errorRedirect: Option[String] = None)(implicit
     hc: HeaderCarrier
-  ): Future[
-    Either[
-      CreateUploadTrackingError,
-      CreateUploadTrackingResponse
-    ]
-  ] =
+  ): Future[Either[CreateUploadTrackingError, CreateUploadTrackingResponse]] =
     applicationExists(applicationId).flatMap {
-      case false =>
-        Future.successful(
-          Left(CreateUploadTrackingError.ApplicationNotFound)
-        )
-
-      case true =>
-        startUpload(
-          applicationId,
-          successRedirect,
-          errorRedirect
-        ).map(Right(_))
+      case false => Future.successful(Left(CreateUploadTrackingError.ApplicationNotFound))
+      case true  => startUpload(applicationId, successRedirect, errorRedirect).map(Right(_))
     }
 
-  private def applicationExists(
-    applicationId: Long
-  )(implicit hc: HeaderCarrier): Future[Boolean] =
+  private def applicationExists(applicationId: Long)(implicit hc: HeaderCarrier): Future[Boolean] =
     candeService
       .getApplicationDetails(applicationId)
       .map(_ => true)
-      .recover { case UpstreamErrorResponse.WithStatusCode(404) =>
-        false
-      }
+      .recover { case UpstreamErrorResponse.WithStatusCode(404) => false }
 
-  private def startUpload(
-    applicationId: Long,
-    successRedirect: Option[String],
-    errorRedirect: Option[String]
-  )(implicit hc: HeaderCarrier): Future[CreateUploadTrackingResponse] =
-    for
-      inProgress <-
-        repository.findAwaitingUpload(applicationId)
-
-      initiatedAt =
-        clock.instant()
-
-      upscanResponse <-
-        upscan.initiate(
-          initiateRequest(
-            applicationId,
-            successRedirect,
-            errorRedirect
-          )
-        )
-
-      newUpload =
-        awaitingUpload(
-          applicationId,
-          upscanResponse,
-          initiatedAt
-        )
-
-      isStored <-
-        repository.replaceAwaitingUpload(
-          newUpload,
-          inProgress.map(_.reference)
-        )
-
+  private def startUpload(applicationId: Long, successRedirect: Option[String], errorRedirect: Option[String])(implicit
+    hc: HeaderCarrier
+  ): Future[CreateUploadTrackingResponse] =
+    for {
+      inProgress <- repository.findAwaitingUpload(applicationId)
+      initiatedAt = clock.instant()
+      upscanResponse <- upscan.initiate(initiateRequest(applicationId, successRedirect, errorRedirect))
+      newUpload = awaitingUpload(applicationId, upscanResponse, initiatedAt)
+      isStored <- repository.replaceAwaitingUpload(newUpload, inProgress.map(_.reference))
       response <-
-        if isStored then
-          Future.successful(
-            CreateUploadTrackingResponse.from(newUpload)
-          )
+        if isStored then Future.successful(CreateUploadTrackingResponse.from(newUpload))
         else
           repository
             .findAwaitingUpload(applicationId)
-            .map { currentUpload =>
-              CreateUploadTrackingResponse.from(
-                currentUpload.getOrElse(newUpload)
-              )
-            }
-    yield response
+            .map(currentUpload => CreateUploadTrackingResponse.from(currentUpload.getOrElse(newUpload)))
+    } yield response
 
   private def initiateRequest(
     applicationId: Long,
@@ -163,5 +109,4 @@ class CreateUploadTrackingService @Inject() (
     )
 
   // Every Upscan initiation creates a new upload record with its own Mongo _id.
-  private def newUploadId(): String =
-    UUID.randomUUID().toString
+  private def newUploadId(): String = UUID.randomUUID().toString
