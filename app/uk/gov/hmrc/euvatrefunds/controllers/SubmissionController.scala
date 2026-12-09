@@ -21,6 +21,8 @@ import play.api.Logging
 import play.api.libs.json.Json
 import play.api.mvc.{Action, AnyContent, ControllerComponents}
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
+import uk.gov.hmrc.euvatrefunds.models.FinalValidationException
+import uk.gov.hmrc.euvatrefunds.models.responses.ErrorResponse
 import uk.gov.hmrc.euvatrefunds.services.SubmitApplicationService
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 
@@ -36,12 +38,20 @@ class SubmissionController @Inject() (
 
   def submitRefundApplication(applicationId: Long): Action[AnyContent] =
     authorise.async { implicit request =>
+      val messages = messagesApi.preferred(request)
+
       service
         .submit(applicationId, request.identifierName, request.identifierValue)
         .map(response => Ok(Json.toJson(response)))
-        .recover { case ex: Exception =>
-          logger.error(s"Failed to submit VAT refund application $applicationId", ex)
-          InternalServerError("Failed to submit VAT refund application")
+        .recover {
+          case FinalValidationException(error) =>
+            logger.warn(s"Final validation failed for VAT refund application $applicationId - ${error.check} ${error.code}")
+            UnprocessableEntity(Json.toJson(ErrorResponse(UNPROCESSABLE_ENTITY, error.code, messages(error.messageKey))))
+          case ex: Exception =>
+            logger.error(s"Failed to submit VAT refund application $applicationId", ex)
+            InternalServerError(
+              Json.toJson(ErrorResponse(INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR", messages("Failed to submit VAT refund application")))
+            )
         }
     }
 }

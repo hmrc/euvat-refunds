@@ -21,6 +21,7 @@ import play.api.Logging
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.models.requests.UpdateApplicationVersionRequest
 import uk.gov.hmrc.euvatrefunds.models.responses.*
+import uk.gov.hmrc.euvatrefunds.models.FinalValidationException
 import uk.gov.hmrc.euvatrefunds.services.chrisUtils.{SchemaValidator, SubmissionMessageGenerator}
 import uk.gov.hmrc.euvatrefunds.services.encryption.AesEncryption
 import uk.gov.hmrc.http.HeaderCarrier
@@ -34,6 +35,7 @@ class SubmitApplicationService @Inject() (
   messageGenerator: SubmissionMessageGenerator,
   schemaValidator: SchemaValidator,
   aesEncryption: AesEncryption,
+  finalValidationService: FinalValidationService,
   appConfig: AppConfig
 )(implicit ec: ExecutionContext)
     extends Logging {
@@ -56,6 +58,8 @@ class SubmitApplicationService @Inject() (
       applicationNumber   <- required(application.applicationNumber, "application number")
       applicantVrn        <- required(application.applicantVatRegNumber, "applicant VAT registration number")
       applicantKnownFacts <- retrieveApplicantFacts(identifierName, identifierValue, applicantVrn)
+      knownFacts          <- required(applicantKnownFacts, "applicant known facts")
+      _                   <- finalValidation(submissionData, knownFacts)
       agentKnownFacts     <- retrieveAgentFacts(application, identifierName, identifierValue)
       version             <- candeService.updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, application.updateSeqNumber))
       generated = messageGenerator.generate(
@@ -88,6 +92,13 @@ class SubmitApplicationService @Inject() (
           )
         case None => Future.failed(new IllegalStateException(s"Application not found: $applicationId"))
       }
+    }
+
+  // F7.4 - runs on the F7.3 data and Known Facts already loaded, before anything is written or sent to ChRIS
+  private def finalValidation(submissionData: ApplicationSubmissionData, knownFacts: TraderKnownFactsResponse): Future[Unit] =
+    finalValidationService.validate(submissionData.application, submissionData.purchases, submissionData.imports, knownFacts) match {
+      case Right(_)    => Future.unit
+      case Left(error) => Future.failed(FinalValidationException(error))
     }
 
   private def decryptBankDetails(application: SubmissionApplicationDetails): SubmissionApplicationDetails =
