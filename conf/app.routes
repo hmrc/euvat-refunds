@@ -29,8 +29,6 @@ DELETE    /delete-attachment                                              uk.gov
 GET       /get-application-for-submission/:applicationId                  uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getApplicationForSubmission(applicationId: Long)
 GET       /get-application-counts/:applicationId                          uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getApplicationCounts(applicationId: Long)
 GET       /get-submission-datetime/:applicationId                         uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getSubmissionDateTime(applicationId: Long)
-
-POST      /:applicationId/create-upload-tracking                          uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.createUploadTracking(applicationId: Long, successRedirect: Option[String] ?= None, errorRedirect: Option[String] ?= None)
 GET       /:applicationId/get-upload-results                              uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.getUploadSummary(applicationId: Long)
 GET       /:uploadId/upload-status                                        uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.getUploadStatus(uploadId: String)
 POST      /:applicationId/uploads/:uploadId/add-attachment                uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.addUploadedAttachment(applicationId: Long, uploadId: String)

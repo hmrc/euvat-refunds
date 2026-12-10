@@ -54,7 +54,6 @@ class CreateUploadTrackingService @Inject() (
     applicationExists(applicationId).flatMap {
       case false => Future.successful(Left(CreateUploadTrackingError.ApplicationNotFound))
 
-
       case true =>
         startUpload(
           applicationId,
@@ -70,9 +69,12 @@ class CreateUploadTrackingService @Inject() (
       .map(_ => true)
       .recover { case UpstreamErrorResponse.WithStatusCode(404) => false }
 
-  private def startUpload(applicationId: Long, successRedirect: Option[String], errorRedirect: Option[String])(implicit
-    hc: HeaderCarrier
-  ): Future[CreateUploadTrackingResponse] =
+  private def startUpload(
+    applicationId: Long,
+    successRedirect: Option[String],
+    errorRedirect: Option[String],
+    maximumFileSize: Option[Long]
+  )(implicit hc: HeaderCarrier): Future[CreateUploadTrackingResponse] =
     for {
       inProgress <- repository.findAwaitingUpload(applicationId)
       initiatedAt = clock.instant()
