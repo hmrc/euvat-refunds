@@ -27,7 +27,6 @@ import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 
 import scala.concurrent.{ExecutionContext, Future}
 
-// all supporting-document upload endpoints; each action uses its own service
 class FileUploadController @Inject() (
   authorise: AuthAction,
   createUploadTrackingService: CreateUploadTrackingService,
@@ -37,11 +36,7 @@ class FileUploadController @Inject() (
     extends BackendController(cc)
     with Logging:
 
-  def createUploadTracking(
-    applicationId: Long,
-    successRedirect: Option[String],
-    errorRedirect: Option[String]
-  ): Action[AnyContent] =
+  def createUploadTracking(applicationId: Long, successRedirect: Option[String], errorRedirect: Option[String]): Action[AnyContent] =
     authorise.async { implicit request =>
       createUploadTrackingService
         .createUploadTracking(applicationId, successRedirect, errorRedirect)
@@ -58,115 +53,49 @@ class FileUploadController @Inject() (
         }
     }
 
-  def getUploadStatus(
-    uploadId: String
-  ): Action[AnyContent] =
+  def getUploadStatus(uploadId: String): Action[AnyContent] =
     Action.async {
       uploadSummaryService
         .getUploadStatus(uploadId)
         .map {
-          case Some(response) =>
-            Ok(Json.toJson(response))
-
-          case None =>
-            NotFound(
-              Json.obj(
-                "errorMessage" -> "Upload not found",
-                "errorCode"    -> "UPLOAD_NOT_FOUND"
-              )
-            )
+          case Some(response) => Ok(Json.toJson(response))
+          case None           => NotFound(Json.obj("errorMessage" -> "Upload not found", "errorCode" -> "UPLOAD_NOT_FOUND"))
         }
         .recover { case exception =>
-          logger.error(
-            s"Failed to retrieve upload status for uploadId: $uploadId",
-            exception
-          )
-
-          InternalServerError(
-            Json.obj(
-              "errorMessage" -> "Failed to retrieve upload status",
-              "errorCode"    -> "UPLOAD_STATUS_ERROR"
-            )
-          )
+          logger.error(s"Failed to retrieve upload status for uploadId: $uploadId", exception)
+          InternalServerError(Json.obj("errorMessage" -> "Failed to retrieve upload status", "errorCode" -> "UPLOAD_STATUS_ERROR"))
         }
     }
 
-  def addUploadedAttachment(
-    applicationId: Long,
-    uploadId: String
-  ): Action[JsValue] =
+  def addUploadedAttachment(applicationId: Long, uploadId: String): Action[JsValue] =
     Action.async(parse.json) { implicit request =>
-
       request.body
         .validate[CompleteUploadRequest]
         .fold(
           errors =>
             Future.successful(
               BadRequest(
-                Json.obj(
-                  "errorMessage" -> "Invalid add attachment request",
-                  "errorCode"    -> "INVALID_ADD_ATTACHMENT_REQUEST",
-                  "errors"       -> JsError.toJson(errors)
-                )
+                Json.obj("errorMessage" -> "Invalid add attachment request",
+                         "errorCode"    -> "INVALID_ADD_ATTACHMENT_REQUEST",
+                         "errors"       -> JsError.toJson(errors)
+                        )
               )
             ),
           completeUploadRequest =>
             uploadSummaryService
-              .addUploadedAttachment(
-                applicationId = applicationId,
-                uploadId      = uploadId,
-                request       = completeUploadRequest
-              )
+              .addUploadedAttachment(applicationId = applicationId, uploadId = uploadId, request = completeUploadRequest)
               .map {
-                case AddUploadedAttachmentResult.Added(response) =>
-                  Ok(Json.toJson(response))
-
-                case AddUploadedAttachmentResult.UploadNotFound =>
-                  NotFound(
-                    Json.obj(
-                      "errorMessage" -> "Upload not found",
-                      "errorCode"    -> "UPLOAD_NOT_FOUND"
-                    )
-                  )
-
-                case AddUploadedAttachmentResult.UploadDoesNotBelongToApplication =>
-                  NotFound(
-                    Json.obj(
-                      "errorMessage" -> "Upload not found",
-                      "errorCode"    -> "UPLOAD_NOT_FOUND"
-                    )
-                  )
-
+                case AddUploadedAttachmentResult.Added(response) => Ok(Json.toJson(response))
+                case AddUploadedAttachmentResult.UploadNotFound | AddUploadedAttachmentResult.UploadDoesNotBelongToApplication =>
+                  NotFound(Json.obj("errorMessage" -> "Upload not found", "errorCode" -> "UPLOAD_NOT_FOUND"))
                 case AddUploadedAttachmentResult.UploadNotReady =>
-                  Conflict(
-                    Json.obj(
-                      "errorMessage" -> "Upload is not ready",
-                      "errorCode"    -> "UPLOAD_NOT_READY"
-                    )
-                  )
-
+                  Conflict(Json.obj("errorMessage" -> "Upload is not ready", "errorCode" -> "UPLOAD_NOT_READY"))
                 case AddUploadedAttachmentResult.UploadDataMissing =>
-                  InternalServerError(
-                    Json.obj(
-                      "errorMessage" -> "Upload data is incomplete",
-                      "errorCode"    -> "UPLOAD_DATA_MISSING"
-                    )
-                  )
-
+                  InternalServerError(Json.obj("errorMessage" -> "Upload data is incomplete", "errorCode" -> "UPLOAD_DATA_MISSING"))
                 case AddUploadedAttachmentResult.InvalidFileSize =>
-                  InternalServerError(
-                    Json.obj(
-                      "errorMessage" -> "Upload file size is invalid",
-                      "errorCode"    -> "INVALID_FILE_SIZE"
-                    )
-                  )
+                  InternalServerError(Json.obj("errorMessage" -> "Upload file size is invalid", "errorCode" -> "INVALID_FILE_SIZE"))
                 case AddUploadedAttachmentResult.InvalidFileType =>
-                  InternalServerError(
-                    Json.obj(
-                      "errorMessage" -> "Upload file type is invalid",
-                      "errorCode"    -> "INVALID_FILE_TYPE"
-                    )
-                  )
+                  InternalServerError(Json.obj("errorMessage" -> "Upload file type is invalid", "errorCode" -> "INVALID_FILE_TYPE"))
               }
         )
     }
