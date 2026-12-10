@@ -120,6 +120,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
           .createUploadTracking(
             any[Long](),
             any(),
+            any(),
             any()
           )(any())
       ).thenReturn(
@@ -132,6 +133,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         controller
           .createUploadTracking(
             applicationId,
+            None,
             None,
             None
           )(request)
@@ -149,6 +151,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
           .createUploadTracking(
             any[Long](),
             any(),
+            any(),
             any()
           )(any())
       ).thenReturn(
@@ -163,6 +166,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         controller
           .createUploadTracking(
             applicationId,
+            None,
             None,
             None
           )(request)
@@ -180,6 +184,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
           .createUploadTracking(
             any[Long](),
             any(),
+            any(),
             any()
           )(any())
       ).thenReturn(
@@ -194,6 +199,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         controller
           .createUploadTracking(
             applicationId,
+            None,
             None,
             None
           )(request)
@@ -218,6 +224,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
           .createUploadTracking(
             any[Long](),
             any(),
+            any(),
             any()
           )(any())
       ).thenReturn(
@@ -231,7 +238,8 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
           .createUploadTracking(
             applicationId,
             Some(successRedirect),
-            Some(errorRedirect)
+            Some(errorRedirect),
+            None
           )(request)
 
       status(result) shouldBe CREATED
@@ -240,8 +248,24 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         .createUploadTracking(
           mockitoEq(applicationId),
           mockitoEq(Some(successRedirect)),
-          mockitoEq(Some(errorRedirect))
+          mockitoEq(Some(errorRedirect)),
+          mockitoEq(None)
         )(any())
+    }
+
+    "pass the maximum file size to the service" in {
+      when(
+        createUploadTrackingService
+          .createUploadTracking(any[Long](), any(), any(), any())(any())
+      ).thenReturn(Future.successful(Right(response)))
+
+      val result =
+        controller.createUploadTracking(applicationId, None, None, Some(1000L))(request)
+
+      status(result) shouldBe CREATED
+
+      verify(createUploadTrackingService)
+        .createUploadTracking(mockitoEq(applicationId), mockitoEq(None), mockitoEq(None), mockitoEq(Some(1000L)))(any())
     }
   }
 
