@@ -41,6 +41,17 @@ class EuVatStubsConnector @Inject() (
       .get(url"$baseUrl/traders/get-known-facts/$vrn")
       .execute[TraderKnownFactsResponse]
 
+  def getClientListDownloadStatus(
+    credentialId: String,
+    serviceName: String,
+    gracePeriod: Int = 14400
+  )(implicit hc: HeaderCarrier): Future[ClientListDownloadStatusResponse] =
+    http
+      .get(
+        url"$baseUrl/client-list-status?credentialId=$credentialId&serviceName=$serviceName&gracePeriod=$gracePeriod"
+      )
+      .execute[ClientListDownloadStatusResponse]
+
   def getLatestApplications(request: LatestApplicationRequest)(implicit hc: HeaderCarrier): Future[LatestApplicationResponse] =
     http
       .post(url"$baseUrl/get-latest-application")
