@@ -43,7 +43,4 @@ class UpscanInitiateConnector @Inject() (
       .post(url"$baseUrl/v2/initiate")
       .withBody(Json.toJson(request))
       .execute[UpscanInitiateResponse]
-      .map { response =>
-        logger.info(s"POST $baseUrl/v2/initiate succeeded, reference ${response.reference}")
-        response
-      }
+      .map(response => response)
