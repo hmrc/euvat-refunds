@@ -17,7 +17,7 @@
 package uk.gov.hmrc.euvatrefunds.services
 
 import com.typesafe.config.ConfigFactory
-import org.mockito.ArgumentMatchers.*
+import org.mockito.ArgumentMatchers.{eq as eqTo, *}
 import org.mockito.Mockito.*
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
@@ -1779,6 +1779,91 @@ class EuVatCandeServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
 
       service.getSubmissionDateTime(133L).futureValue shouldBe response
       verify(mockStubsConnector, times(1)).getSubmissionDateTime(any[Long]())(any())
+    }
+  }
+
+  "EuVatCandeService.updateEncryptionStatus" should {
+    val applicationDetails = UpdateApplicationDetailsRequest(
+      applicationId              = 133,
+      applicationLanguage        = "en",
+      refundingCountry           = "LV",
+      periodStartDate            = LocalDateTime.of(2011, 6, 1, 0, 0),
+      periodEndDate              = LocalDateTime.of(2011, 10, 31, 23, 59, 59),
+      applicantEmailAddress      = "test@hotmail.com",
+      applicantPhoneNumber       = Some("01952233299"),
+      representativeCountry      = None,
+      representativeEmailAddress = None,
+      representativePhoneNumber  = None,
+      bankAccountOwnerName       = None,
+      bankAccountOwnerType       = None,
+      ibanCode                   = None,
+      bicCode                    = None,
+      bankAccountCurrencyCode    = None,
+      businessActivityCode2      = None,
+      businessActivityCode3      = None,
+      cipherText                 = None,
+      encryptionStatus           = None,
+      updateSequenceNumber       = 30
+    )
+
+    val updatedApplicationDetails = applicationDetails.copy(
+      ibanCode         = Some("******3210"),
+      bicCode          = Some("******7890"),
+      encryptionStatus = Some("M")
+    )
+
+    val decryptedIbanCode = "9876543210"
+    val decryptedBibCode = "1234567890"
+
+    val expectedResponse = UpdateApplicationDetailsResponse(updateSequenceNumber = 31)
+
+    "update the request with masked ibanCode, masked bicCode and updated encryptionStatus" in {
+      lazy val configuration: Configuration =
+        Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = false"))
+      val mockCandeConnector: RdsCandeProxyConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector: EuVatStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+      when(mockCandeConnector.updateApplicationDetails(any())(any()))
+        .thenReturn(Future.successful(expectedResponse))
+      service.updateEncryptionStatus(applicationDetails, decryptedIbanCode, decryptedBibCode).futureValue shouldBe expectedResponse
+      verify(mockCandeConnector, times(1)).updateApplicationDetails(eqTo(updatedApplicationDetails))(any())
+    }
+
+    "return the response from the rds cande connector" in {
+      lazy val configuration: Configuration =
+        Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = false"))
+      val mockCandeConnector: RdsCandeProxyConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector: EuVatStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+      when(mockCandeConnector.updateApplicationDetails(any())(any()))
+        .thenReturn(Future.successful(expectedResponse))
+      service.updateEncryptionStatus(applicationDetails, decryptedIbanCode, decryptedBibCode).futureValue shouldBe expectedResponse
+      verify(mockCandeConnector, times(1)).updateApplicationDetails(any())(any())
+    }
+
+    "return the response from the euvat stubs connector" in {
+      lazy val configuration: Configuration =
+        Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = true"))
+      val mockCandeConnector: RdsCandeProxyConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector: EuVatStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+      when(mockStubsConnector.updateApplicationDetails(any())(any()))
+        .thenReturn(Future.successful(expectedResponse))
+      service.updateEncryptionStatus(applicationDetails, decryptedIbanCode, decryptedBibCode).futureValue shouldBe expectedResponse
+      verify(mockStubsConnector, times(1)).updateApplicationDetails(any())(any())
+    }
+
+    "propagate an exception from the connector" in {
+      val failure = new RuntimeException("Connector failed")
+      lazy val configuration: Configuration =
+        Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = false"))
+      val mockCandeConnector: RdsCandeProxyConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector: EuVatStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+      when(mockCandeConnector.updateApplicationDetails(any())(any())).thenReturn(Future.failed(failure))
+      whenReady(service.updateEncryptionStatus(applicationDetails, decryptedIbanCode, decryptedBibCode).failed) { ex =>
+        ex shouldBe failure
+      }
     }
   }
 

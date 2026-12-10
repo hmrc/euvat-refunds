@@ -249,4 +249,29 @@ class EuVatCandeService @Inject() (
       rdsCandeProxyConnector.getSubmissionDateTime(applicationId)
     }
   }
+
+  def updateEncryptionStatus(applicationDetails: UpdateApplicationDetailsRequest, decryptedIbanCode: String, decryptedBibCode: String)(implicit
+    hc: HeaderCarrier
+  ): Future[UpdateApplicationDetailsResponse] = {
+
+    val maskedIbanCode = maskLastFour(decryptedIbanCode)
+
+    val maskedBibCode = maskLastFour(decryptedBibCode)
+
+    val updatedApplicationDetails: UpdateApplicationDetailsRequest = applicationDetails.copy(
+      ibanCode         = Some(maskedIbanCode),
+      bicCode          = Some(maskedBibCode),
+      encryptionStatus = Some("M")
+    )
+
+    if (candeStubbed) {
+      euVatStubsConnector.updateApplicationDetails(updatedApplicationDetails)
+    } else {
+      rdsCandeProxyConnector.updateApplicationDetails(updatedApplicationDetails)
+    }
+  }
+
+  private def maskLastFour(value: String): String =
+    "*" * value.dropRight(4).length + value.takeRight(4)
+
 }
