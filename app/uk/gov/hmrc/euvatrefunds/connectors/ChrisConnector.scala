@@ -35,6 +35,7 @@ class ChrisConnector @Inject() (
   def submitEnvelope(xml: String, correlationId: String)(implicit hc: HeaderCarrier): Future[HttpResponse] =
     httpClient
       .post(url"${appConfig.chrisSubmissionUrl}")
+      .transform(_.withRequestTimeout(appConfig.chrisHttpTimeout))
       .setHeader(
         "Content-Type"  -> "application/xml",
         "Accept"        -> "application/xml",

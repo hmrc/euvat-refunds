@@ -203,3 +203,9 @@ class EuVatStubsConnector @Inject() (
     http
       .get(url"$baseUrl/get-submission-datetime/$applicationId")
       .execute[SubmissionDateResponse]
+
+  def updateSubmissionSuccess(request: UpdateSubmissionSuccessRequest)(implicit hc: HeaderCarrier): Future[UpdateSubmissionSuccessResponse] =
+    http
+      .put(url"$baseUrl/update-success-response")
+      .withBody(Json.toJson(request))
+      .execute[UpdateSubmissionSuccessResponse]

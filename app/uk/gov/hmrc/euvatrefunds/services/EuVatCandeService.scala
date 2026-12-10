@@ -257,4 +257,12 @@ class EuVatCandeService @Inject() (
       rdsCandeProxyConnector.getSubmissionDateTime(applicationId)
     }
   }
+
+  def updateSubmissionSuccess(request: UpdateSubmissionSuccessRequest)(implicit hc: HeaderCarrier): Future[UpdateSubmissionSuccessResponse] = {
+    if (candeStubbed) {
+      euVatStubsConnector.updateSubmissionSuccess(request)
+    } else {
+      rdsCandeProxyConnector.updateSubmissionSuccess(request)
+    }
+  }
 }

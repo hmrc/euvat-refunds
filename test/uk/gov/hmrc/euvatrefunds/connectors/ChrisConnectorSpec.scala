@@ -40,7 +40,8 @@ class ChrisConnectorSpec extends AnyWordSpec with Matchers with ScalaFutures wit
            |microservice.services.chris.host = "$wireMockHost"
            |microservice.services.chris.protocol = "http"
            |microservice.services.chris.port = $wireMockPort
-           |microservice.services.chris.submissionPath = "/chris/submit"
+           |microservice.services.chris.submissionPath = "/submission/ChRIS/HMRC-VAT-DEC/Filing/data/true"
+           |microservice.services.chris.httpTimeout = 5 seconds
            |""".stripMargin
       )
     )
@@ -51,7 +52,7 @@ class ChrisConnectorSpec extends AnyWordSpec with Matchers with ScalaFutures wit
     "POST the XML envelope with the configured headers and return the response" in {
       val envelope = "<Envelope>payload</Envelope>"
       val correlationId = "correlation-id"
-      val path = "/chris/submit"
+      val path = "/submission/ChRIS/HMRC-VAT-DEC/Filing/data/true"
 
       stubFor(
         post(urlEqualTo(path))
