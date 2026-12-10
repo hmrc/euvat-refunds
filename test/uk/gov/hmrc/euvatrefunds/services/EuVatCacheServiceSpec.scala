@@ -17,15 +17,15 @@
 package uk.gov.hmrc.euvatrefunds.services
 
 import com.typesafe.config.ConfigFactory
-import org.mockito.ArgumentMatchers.*
 import org.mockito.Mockito.*
+import org.mockito.ArgumentMatchers.{any, eq as eqTo}
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar
 import play.api.Configuration
 import uk.gov.hmrc.euvatrefunds.connectors.{EuVatStubsConnector, RdsCacheProxyConnector}
-import uk.gov.hmrc.euvatrefunds.models.responses.TraderKnownFactsResponse
+import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.http.HeaderCarrier
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -113,6 +113,258 @@ class EuVatCacheServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
       whenReady(result.failed) { ex =>
         ex shouldBe failure
       }
+    }
+  }
+
+  "EuVatCacheService.getClientListDownloadStatus" should {
+
+    "return the response from the rds cache connector when stubbing is disabled" in {
+      val configuration = Configuration(
+        ConfigFactory.parseString(
+          """
+            |feature-switch.rds-datacache-stubbed = false
+            |""".stripMargin
+        )
+      )
+
+      val mockCacheConnector = mock[RdsCacheProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCacheService(
+        mockCacheConnector,
+        mockStubsConnector,
+        configuration
+      )
+
+      val credentialId = "cred-123"
+      val serviceName = "EUVAT"
+      val gracePeriod = 14400
+
+      val expectedResponse = ClientListDownloadStatusResponse("1")
+
+      when(
+        mockCacheConnector.getClientListDownloadStatus(
+          eqTo(credentialId),
+          eqTo(serviceName),
+          eqTo(gracePeriod)
+        )(any[HeaderCarrier])
+      ).thenReturn(Future.successful(expectedResponse))
+
+      val result = service
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .futureValue
+
+      result shouldBe expectedResponse
+
+      verify(mockCacheConnector, times(1))
+        .getClientListDownloadStatus(
+          eqTo(credentialId),
+          eqTo(serviceName),
+          eqTo(gracePeriod)
+        )(any[HeaderCarrier])
+
+      verifyNoInteractions(mockStubsConnector)
+    }
+
+    "return the response from the stubs connector when stubbing is enabled" in {
+      val configuration = Configuration(
+        ConfigFactory.parseString(
+          """
+            |feature-switch.rds-datacache-stubbed = true
+            |""".stripMargin
+        )
+      )
+
+      val mockCacheConnector = mock[RdsCacheProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCacheService(
+        mockCacheConnector,
+        mockStubsConnector,
+        configuration
+      )
+
+      val credentialId = "cred-123"
+      val serviceName = "EUVAT"
+      val gracePeriod = 14400
+
+      val expectedResponse = ClientListDownloadStatusResponse("1")
+
+      when(
+        mockStubsConnector.getClientListDownloadStatus(
+          eqTo(credentialId),
+          eqTo(serviceName),
+          eqTo(gracePeriod)
+        )(any[HeaderCarrier])
+      ).thenReturn(Future.successful(expectedResponse))
+
+      val result = service
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .futureValue
+
+      result shouldBe expectedResponse
+
+      verify(mockStubsConnector, times(1))
+        .getClientListDownloadStatus(
+          eqTo(credentialId),
+          eqTo(serviceName),
+          eqTo(gracePeriod)
+        )(any[HeaderCarrier])
+
+      verifyNoInteractions(mockCacheConnector)
+    }
+
+    "pass a custom grace period to the rds cache connector" in {
+      val configuration = Configuration(
+        ConfigFactory.parseString(
+          """
+            |feature-switch.rds-datacache-stubbed = false
+            |""".stripMargin
+        )
+      )
+
+      val mockCacheConnector = mock[RdsCacheProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+
+      val service = new EuVatCacheService(
+        mockCacheConnector,
+        mockStubsConnector,
+        configuration
+      )
+
+      val credentialId = "cred-123"
+      val serviceName = "EUVAT"
+      val gracePeriod = 3600
+
+      val expectedResponse = ClientListDownloadStatusResponse("0")
+
+      when(
+        mockCacheConnector.getClientListDownloadStatus(
+          eqTo(credentialId),
+          eqTo(serviceName),
+          eqTo(gracePeriod)
+        )(any[HeaderCarrier])
+      ).thenReturn(Future.successful(expectedResponse))
+
+      val result = service
+        .getClientListDownloadStatus(
+          credentialId,
+          serviceName,
+          gracePeriod
+        )
+        .futureValue
+
+      result shouldBe expectedResponse
+
+      verify(mockCacheConnector).getClientListDownloadStatus(
+        eqTo(credentialId),
+        eqTo(serviceName),
+        eqTo(gracePeriod)
+      )(any[HeaderCarrier])
+
+      verifyNoInteractions(mockStubsConnector)
+    }
+
+    "propagate an exception from the rds cache connector" in {
+      val configuration = Configuration(
+        ConfigFactory.parseString(
+          """
+            |feature-switch.rds-datacache-stubbed = false
+            |""".stripMargin
+        )
+      )
+
+      val mockCacheConnector = mock[RdsCacheProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+
+      val service = new EuVatCacheService(
+        mockCacheConnector,
+        mockStubsConnector,
+        configuration
+      )
+
+      val credentialId = "cred-123"
+      val serviceName = "EUVAT"
+      val gracePeriod = 14400
+
+      val failure = new RuntimeException("RDS cache connector failed")
+
+      when(
+        mockCacheConnector.getClientListDownloadStatus(
+          eqTo(credentialId),
+          eqTo(serviceName),
+          eqTo(gracePeriod)
+        )(any[HeaderCarrier])
+      ).thenReturn(Future.failed(failure))
+
+      val result = service.getClientListDownloadStatus(
+        credentialId,
+        serviceName,
+        gracePeriod
+      )
+
+      whenReady(result.failed) { ex =>
+        ex shouldBe failure
+      }
+
+      verify(mockCacheConnector, times(1))
+        .getClientListDownloadStatus(
+          eqTo(credentialId),
+          eqTo(serviceName),
+          eqTo(gracePeriod)
+        )(any[HeaderCarrier])
+
+      verifyNoInteractions(mockStubsConnector)
+    }
+
+    "propagate an exception from the stubs connector" in {
+      val configuration = Configuration(
+        ConfigFactory.parseString(
+          """
+            |feature-switch.rds-datacache-stubbed = true
+            |""".stripMargin
+        )
+      )
+
+      val mockCacheConnector = mock[RdsCacheProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+
+      val service = new EuVatCacheService(
+        mockCacheConnector,
+        mockStubsConnector,
+        configuration
+      )
+
+      val credentialId = "cred-123"
+      val serviceName = "EUVAT"
+      val gracePeriod = 14400
+
+      val failure = new RuntimeException("Stubs connector failed")
+
+      when(
+        mockStubsConnector.getClientListDownloadStatus(
+          eqTo(credentialId),
+          eqTo(serviceName),
+          eqTo(gracePeriod)
+        )(any[HeaderCarrier])
+      ).thenReturn(Future.failed(failure))
+
+      val result = service.getClientListDownloadStatus(
+        credentialId,
+        serviceName,
+        gracePeriod
+      )
+
+      whenReady(result.failed) { ex =>
+        ex shouldBe failure
+      }
+
+      verify(mockStubsConnector, times(1))
+        .getClientListDownloadStatus(
+          eqTo(credentialId),
+          eqTo(serviceName),
+          eqTo(gracePeriod)
+        )(any[HeaderCarrier])
+
+      verifyNoInteractions(mockCacheConnector)
     }
   }
 }
