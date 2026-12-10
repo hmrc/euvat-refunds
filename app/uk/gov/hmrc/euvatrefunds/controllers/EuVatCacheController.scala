@@ -40,3 +40,20 @@ class EuVatCacheController @Inject() (
         Ok(Json.toJson(response))
       }
     }
+
+  def getClientListDownloadStatus(
+    credentialId: String,
+    serviceName: String,
+    gracePeriod: Int = 14400
+  ): Action[AnyContent] =
+    authorise.async { implicit request =>
+      service
+        .getClientListDownloadStatus(
+          credentialId,
+          serviceName,
+          gracePeriod
+        )
+        .map { response =>
+          Ok(Json.toJson(response))
+        }
+    }
