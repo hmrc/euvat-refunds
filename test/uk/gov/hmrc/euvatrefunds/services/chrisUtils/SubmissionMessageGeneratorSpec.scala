@@ -1,0 +1,399 @@
+/*
+ * Copyright 2026 HM Revenue & Customs
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package uk.gov.hmrc.euvatrefunds.services.chrisUtils
+
+import com.typesafe.config.ConfigFactory
+import org.scalatest.matchers.should.Matchers
+import org.scalatest.wordspec.AnyWordSpec
+import play.api.Configuration
+import play.api.Environment
+import play.api.Mode
+import uk.gov.hmrc.euvatrefunds.config.AppConfig
+import uk.gov.hmrc.euvatrefunds.models.responses.{SubmissionApplicationDetails, SubmissionAttachmentDetails, SubmissionImportationDetails, SubmissionPurchaseDetails, TraderKnownFactsResponse}
+
+import java.io.{ByteArrayInputStream, File}
+import java.time.LocalDateTime
+import java.util.Base64
+import java.util.zip.ZipInputStream
+import org.xml.sax.SAXException
+
+class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
+
+  private val configuration = Configuration(
+    ConfigFactory.parseString(
+      """
+        |appName = euvat-refunds
+        |chris.vendor.uri = "1352"
+        |chris.vendor.name = "Aspire"
+        |chris.vendor.product = "Aspire HMRC-EUVAT-REFUND"
+        |chris.vendor.version = "1.0"
+        |euvat.submission.schemas.fiscalis = "conf/xsds/vatrefund_v1.xsd"
+        |euvat.submission.schemas.envelope = "conf/xsds/ChRISEnvelope-v2-1.xsd"
+        |euvat.submission.schemas.envelopePayload = "conf/xsds/VATRefundRequest.xsd"
+        |""".stripMargin
+    )
+  )
+
+  private val appConfig = new AppConfig(configuration)
+  private val generator = new SubmissionMessageGenerator(appConfig)
+  private val validator = new SchemaValidator(configuration, new Environment(new File("."), getClass.getClassLoader, Mode.Test))
+
+  private val application = SubmissionApplicationDetails(
+    applicationId              = 123L,
+    applicationNumber          = Some("GB12345"),
+    refundingCountryCode       = Some("DE"),
+    applicationVersion         = Some(LocalDateTime.parse("2026-01-01T00:00:00")),
+    periodStartDate            = Some(LocalDateTime.parse("2025-01-01T00:00:00")),
+    periodEndDate              = Some(LocalDateTime.parse("2025-12-31T00:00:00")),
+    applicantVatRegNumber      = Some("123456789"),
+    applicantEmailAddress      = Some("applicant@example.com"),
+    applicantTelephoneNumber   = None,
+    representativeId           = None,
+    representativeIdType       = None,
+    representativeCountry      = None,
+    representativeEmailAddress = None,
+    representativeTelephoneNum = None,
+    applicationLanguage        = Some("en"),
+    bankAccountOwnerName       = Some("Applicant"),
+    bankAccountOwnerType       = Some("applicant"),
+    ibanCode                   = Some("DE89370400440532013000"),
+    bicCode                    = Some("COBADEFFXXX"),
+    bankAccountCurrencyCode    = Some("EUR"),
+    businessActivityCode1      = Some("1234"),
+    businessActivityCode2      = None,
+    businessActivityCode3      = None,
+    messageId                  = Some("Message-123"),
+    correlationId              = None,
+    cipherText                 = None,
+    encryptionStatus           = None,
+    updateSeqNumber            = 1,
+    applicationStatus          = None,
+    submissionStatus           = None
+  )
+
+  private val knownFacts = TraderKnownFactsResponse(
+    vatRegNumber = 123456789,
+    traderName   = Some("  Example Trader  "),
+    addressLine1 = Some("  First line "),
+    addressLine2 = Some(" "),
+    addressLine3 = Some("Third line"),
+    addressLine4 = None,
+    addressLine5 = None
+  )
+
+  private def generateSubmission(
+    applicationDetails: SubmissionApplicationDetails = application,
+    applicantFacts: Option[TraderKnownFactsResponse] = Some(knownFacts),
+    agentFacts: Option[TraderKnownFactsResponse] = None,
+    importDetails: Seq[SubmissionImportationDetails] = Seq.empty,
+    purchaseDetails: Seq[SubmissionPurchaseDetails] = Seq.empty,
+    attachmentDetails: Seq[SubmissionAttachmentDetails] = Seq.empty,
+    originatingCountry: String = "XI"
+  ): GeneratedSubmission =
+    generator.generate(
+      applicationDetails,
+      LocalDateTime.parse("2026-01-02T03:04:05"),
+      applicantFacts,
+      agentFacts,
+      importDetails,
+      purchaseDetails,
+      attachmentDetails,
+      originatingCountry
+    )
+
+  "SubmissionMessageGenerator" should {
+    "generate a validated Fiscalis message and ChRIS envelope containing the zipped supporting files" in {
+      val content = Base64.getEncoder.encodeToString("PDF".getBytes("UTF-8"))
+      val attachment = SubmissionAttachmentDetails(
+        attachmentNumber = Some(1),
+        fileName         = Some("receipt.jpg"),
+        fileType         = Some("jpg"),
+        fileDescription  = Some("Receipt"),
+        fileSize         = Some(3),
+        fileContent      = Some(content)
+      )
+
+      val generated = generator.generate(
+        application,
+        LocalDateTime.parse("2026-01-02T03:04:05"),
+        Some(knownFacts),
+        None,
+        Seq.empty,
+        Seq.empty,
+        Seq(attachment),
+        "XI"
+      )
+
+      validator.validateFiscalis(generated.fiscalisXml)
+      validator.validateEnvelope(generated.envelopeXml)
+      generated.fiscalisXml should include("<cm:NameFree>Example Trader</cm:NameFree>")
+      generated.fiscalisXml should include("<vr:AddressFree>First line Third line</vr:AddressFree>")
+      generated.fiscalisXml should include("<vr:FileType>image/jpeg</vr:FileType>")
+      generated.envelopeXml should include("<msg:Type>image/jpeg</msg:Type>")
+
+      val payload = "<msg:Payload>([^<]+)</msg:Payload>".r.findFirstMatchIn(generated.envelopeXml).get.group(1)
+      val zip = new ZipInputStream(new ByteArrayInputStream(Base64.getDecoder.decode(payload)))
+      try {
+        val entries = Iterator.continually(zip.getNextEntry).takeWhile(_ != null).map(_.getName).toList
+        entries shouldBe List("message.xml", "receipt.jpg")
+      } finally {
+        zip.close()
+      }
+    }
+
+    "accept applicant and representative bank account owner types" in {
+      Seq("applicant", "representative").foreach { ownerType =>
+        val generated = generateSubmission(
+          applicationDetails = application.copy(bankAccountOwnerType = Some(ownerType))
+        )
+
+        validator.validateFiscalis(generated.fiscalisXml)
+        generated.fiscalisXml should include(s"<vr:OwnerType>$ownerType</vr:OwnerType>")
+      }
+    }
+
+    "map an XI application-reference prefix to GB only in the ChRIS envelope" in {
+      val applicationNumber = "XI0000000000865661"
+      val generated = generateSubmission(applicationDetails = application.copy(applicationNumber = Some(applicationNumber)))
+
+      validator.validateFiscalis(generated.fiscalisXml)
+      validator.validateEnvelope(generated.envelopeXml)
+      generated.envelopeXml should include("<msg:ApplicationReference>GB0000000000865661</msg:ApplicationReference>")
+      generated.fiscalisXml should include(s"<vr:ReferenceNumber>$applicationNumber</vr:ReferenceNumber>")
+    }
+
+    "serialize absent known facts as empty name and address values" in {
+      val generated = generator.generate(
+        application,
+        LocalDateTime.parse("2026-01-02T03:04:05"),
+        None,
+        None,
+        Seq.empty,
+        Seq.empty,
+        Seq.empty,
+        "XI"
+      )
+
+      validator.validateFiscalis(generated.fiscalisXml)
+      validator.validateEnvelope(generated.envelopeXml)
+      generated.fiscalisXml should include("<cm:NameFree/>")
+      generated.fiscalisXml should include("<vr:AddressFree/>")
+    }
+
+    "fail Fiscalis XSD validation when the refunding country code is invalid" in {
+      val generated = generator.generate(
+        application.copy(refundingCountryCode = Some("INVALID")),
+        LocalDateTime.parse("2026-01-02T03:04:05"),
+        Some(knownFacts),
+        None,
+        Seq.empty,
+        Seq.empty,
+        Seq.empty,
+        "XI"
+      )
+
+      intercept[SAXException](validator.validateFiscalis(generated.fiscalisXml))
+    }
+
+    "include import and purchase details with unique sequence numbers" in {
+      val importDetails = SubmissionImportationDetails(
+        itemNumber                  = Some(1),
+        goodsDescriptionCategory    = Some("1"),
+        goodsDescriptionText        = None,
+        goodsDescriptionSubCategory = None,
+        sadReferenceNumber          = None,
+        hasSadReferenceNumber       = Some("N"),
+        referenceInformation        = Some("Import-1"),
+        issuingDate                 = Some(LocalDateTime.parse("2025-02-01T00:00:00")),
+        supplierName                = Some("Import Supplier"),
+        supplierAddressLine1        = Some("Import Street"),
+        supplierAddressLine2        = None,
+        supplierAddressLine3        = None,
+        supplierCountryCode         = Some("FR"),
+        currencyCode                = Some("EUR"),
+        taxableAmount               = Some(BigDecimal("100.00")),
+        vatAmount                   = Some(BigDecimal("20.00")),
+        deductibleVatAmount         = Some(BigDecimal("20.00"))
+      )
+      val purchase = SubmissionPurchaseDetails(
+        itemNumber                  = Some(2),
+        goodsDescriptionCategory    = Some("1"),
+        goodsDescriptionText        = None,
+        goodsDescriptionSubCategory = None,
+        simplifiedInvoiceIndicator  = Some("N"),
+        supplierName                = Some("Purchase Supplier"),
+        supplierAddressLine1        = Some("Purchase Street"),
+        supplierAddressLine2        = None,
+        supplierAddressLine3        = None,
+        supplierVatNumber           = Some("123456"),
+        supplierTaxIdentifier       = None,
+        invoiceDate                 = Some(LocalDateTime.parse("2025-03-01T00:00:00")),
+        invoiceNumber               = Some("Invoice-1"),
+        currencyCode                = Some("EUR"),
+        taxableAmount               = Some(BigDecimal("200.00")),
+        vatAmount                   = Some(BigDecimal("40.00")),
+        deductibleVatAmount         = Some(BigDecimal("40.00"))
+      )
+
+      val importWithSadReference = importDetails.copy(
+        itemNumber            = Some(3),
+        hasSadReferenceNumber = Some("true"),
+        sadReferenceNumber    = Some("SAD-REF-2"),
+        referenceInformation  = None,
+        goodsDescriptionText  = Some("  Office supplies  ")
+      )
+      val purchaseWithTaxIdentifier = purchase.copy(
+        itemNumber                 = Some(4),
+        simplifiedInvoiceIndicator = Some(" yes "),
+        supplierVatNumber          = None,
+        supplierTaxIdentifier      = Some("TAX-123")
+      )
+
+      val generated = generateSubmission(
+        importDetails   = Seq(importDetails, importWithSadReference),
+        purchaseDetails = Seq(purchase, purchaseWithTaxIdentifier)
+      )
+
+      validator.validateFiscalis(generated.fiscalisXml)
+      generated.fiscalisXml should include("<vr:ImportInformation>")
+      generated.fiscalisXml should include("<vr:PurchaseInformation simplifiedInvoice=\"false\">")
+      generated.fiscalisXml should include("<vr:PurchaseInformation simplifiedInvoice=\"true\">")
+      generated.fiscalisXml should include("<vr:ReferenceInformation>Import-1</vr:ReferenceInformation>")
+      generated.fiscalisXml should include("<vr:ReferenceNumber>SAD-REF-2</vr:ReferenceNumber>")
+      generated.fiscalisXml should include("<vr:FreeText language=\"en\">Office supplies</vr:FreeText>")
+      generated.fiscalisXml should include("<vr:TaxReferenceNumber issuedBy=\"DE\">TAX-123</vr:TaxReferenceNumber>")
+      generated.fiscalisXml should include("<vr:SequenceNumber>4</vr:SequenceNumber>")
+    }
+
+    "include representative details, normalize identifiers, and map refunding country aliases" in {
+      val representativeFacts = knownFacts.copy(
+        traderName   = Some("  Agent & Company  "),
+        addressLine1 = Some("  Agent Street "),
+        addressLine2 = None,
+        addressLine3 = None
+      )
+      val applicationWithRepresentative = application.copy(
+        refundingCountryCode       = Some("MC"),
+        applicantTelephoneNumber   = Some("+44 (0)20-1234 5678"),
+        bankAccountOwnerType       = Some("thirdParty"),
+        representativeId           = Some("DE123456"),
+        representativeIdType       = Some("NVAT"),
+        representativeCountry      = Some("DE"),
+        representativeEmailAddress = Some("agent@example.com"),
+        representativeTelephoneNum = Some(" 067890 "),
+        applicationLanguage        = Some("FR"),
+        correlationId              = Some("A" * 44)
+      )
+
+      val generated = generateSubmission(
+        applicationDetails = applicationWithRepresentative,
+        agentFacts         = Some(representativeFacts),
+        originatingCountry = "DE"
+      )
+
+      validator.validateFiscalis(generated.fiscalisXml)
+      validator.validateEnvelope(generated.envelopeXml)
+      generated.fiscalisXml should include("<vr:OwnerType>representative</vr:OwnerType>")
+      generated.fiscalisXml should include("<cm:NameFree>Agent &amp; Company</cm:NameFree>")
+      generated.fiscalisXml should include("<vr:AddressFree>Agent Street</vr:AddressFree>")
+      generated.fiscalisXml should include("<vr:TelephoneNumber>+4402012345678</vr:TelephoneNumber>")
+      generated.fiscalisXml should include("<vr:TelephoneNumber>067890</vr:TelephoneNumber>")
+      generated.fiscalisXml should include("<msg:Language>fr</msg:Language>")
+      generated.fiscalisXml should include("<vr:RefundingCountryCode>FR</vr:RefundingCountryCode>")
+      generated.envelopeXml should include("<msg:Submitter>Agent</msg:Submitter>")
+      generated.envelopeXml should include("<msg:AgentVATNumber>DE123456</msg:AgentVATNumber>")
+      generated.envelopeXml should include("<msg:CorrelationId>" + ("A" * 44) + "</msg:CorrelationId>")
+
+      Seq("IC" -> "ES", "XI" -> "ES", "XJ" -> "ES", "MC" -> "FR").foreach { case (country, expected) =>
+        val aliased = generateSubmission(
+          applicationDetails = application.copy(refundingCountryCode = Some(country)),
+          applicantFacts     = None,
+          originatingCountry = "GB"
+        )
+
+        validator.validateFiscalis(aliased.fiscalisXml)
+        aliased.fiscalisXml should include(s"<msg:DestinationCountries>$expected</msg:DestinationCountries>")
+        aliased.fiscalisXml should include(s"<vr:RefundingCountryCode>$expected</vr:RefundingCountryCode>")
+      }
+    }
+
+    "reject missing required values and invalid supporting attachment data" in {
+      val missingMessageId = intercept[IllegalStateException] {
+        generateSubmission(applicationDetails = application.copy(messageId = Some("  ")))
+      }
+      missingMessageId.getMessage shouldBe "Missing required application message ID"
+
+      val attachment = SubmissionAttachmentDetails(
+        attachmentNumber = Some(1),
+        fileName         = Some("receipt.pdf"),
+        fileType         = Some("application/pdf"),
+        fileDescription  = None,
+        fileSize         = Some(3),
+        fileContent      = Some(Base64.getEncoder.encodeToString("PDF".getBytes("UTF-8")))
+      )
+
+      val blankFileName = intercept[IllegalStateException] {
+        generateSubmission(attachmentDetails = Seq(attachment.copy(fileName = Some(" "))))
+      }
+      blankFileName.getMessage shouldBe "Missing required attachment file name"
+
+      Seq(".", "..", "../receipt.pdf", "dir\\receipt.pdf").foreach { fileName =>
+        val exception = intercept[IllegalStateException] {
+          generateSubmission(attachmentDetails = Seq(attachment.copy(fileName = Some(fileName))))
+        }
+        exception.getMessage shouldBe "Attachment file name is invalid"
+      }
+
+      val missingContent = intercept[IllegalStateException] {
+        generateSubmission(attachmentDetails = Seq(attachment.copy(fileContent = None)))
+      }
+      missingContent.getMessage shouldBe "Missing required attachment content for receipt.pdf"
+
+      val invalidBase64 = intercept[IllegalStateException] {
+        generateSubmission(attachmentDetails = Seq(attachment.copy(fileContent = Some("not base64"))))
+      }
+      invalidBase64.getMessage shouldBe "Attachment content is not valid Base64: receipt.pdf"
+
+      val unsupportedFileType = intercept[IllegalStateException] {
+        generateSubmission(attachmentDetails = Seq(attachment.copy(fileType = Some("png"))))
+      }
+      unsupportedFileType.getMessage shouldBe "Unsupported attachment file type: png"
+
+      val invalidPhoneNumber = intercept[IllegalStateException] {
+        generateSubmission(applicationDetails = application.copy(applicantTelephoneNumber = Some("123 ext 4")))
+      }
+      invalidPhoneNumber.getMessage shouldBe "Phone number is not valid for the submission schema"
+    }
+
+    "fail when known facts contain no usable trader name" in {
+      Seq(Some(" Unknown "), Some("  "), Some(null: String)).foreach { traderName =>
+        intercept[IllegalStateException] {
+          generator.generate(
+            application,
+            LocalDateTime.parse("2026-01-02T03:04:05"),
+            Some(knownFacts.copy(traderName = traderName)),
+            None,
+            Seq.empty,
+            Seq.empty,
+            Seq.empty,
+            "XI"
+          )
+        }
+      }
+    }
+  }
+}

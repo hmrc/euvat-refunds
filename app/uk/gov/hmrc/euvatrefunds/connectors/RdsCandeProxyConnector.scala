@@ -190,3 +190,15 @@ class RdsCandeProxyConnector @Inject() (
     http
       .get(url"$baseUrl/euvat/get-submission-datetime/$applicationId")
       .execute[SubmissionDateResponse]
+
+  def updateApplicationVersion(request: UpdateApplicationVersionRequest)(implicit hc: HeaderCarrier): Future[UpdateApplicationVersionResponse] =
+    http
+      .post(url"$baseUrl/euvat/update-application-version")
+      .withBody(Json.toJson(request))
+      .execute[UpdateApplicationVersionResponse]
+
+  def updateSubmissionSuccess(request: UpdateSubmissionSuccessRequest)(implicit hc: HeaderCarrier): Future[UpdateSubmissionSuccessResponse] =
+    http
+      .put(url"$baseUrl/euvat/update-success-response")
+      .withBody(Json.toJson(request))
+      .execute[UpdateSubmissionSuccessResponse]
