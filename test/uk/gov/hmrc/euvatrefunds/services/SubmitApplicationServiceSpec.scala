@@ -94,6 +94,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     service: SubmitApplicationService,
     candeService: EuVatCandeService,
     cacheService: EuVatCacheService,
+    chrisConnector: ChrisConnector,
     generator: SubmissionMessageGenerator,
     validator: SchemaValidator,
     aesEncryption: AesEncryption,
@@ -102,14 +103,6 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
 
   private def harness(
     applicantKnownFacts: Option[TraderKnownFactsResponse] = Some(applicantFacts),
-    chrisConnector: ChrisConnector,
-    generator: SubmissionMessageGenerator,
-    validator: SchemaValidator,
-    aesEncryption: AesEncryption
-  )
-
-  private def harness(
-    applicantKnownFacts: Option[TraderKnownFactsResponse] = None,
     exemptApplicantVrn: Boolean = false
   ): Harness = {
     val candeService = mock[EuVatCandeService]
@@ -139,7 +132,6 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       finalValidation,
       new AppConfig(configuration)
     )
-
 
     when(finalValidation.validate(any(), any(), any(), any())).thenReturn(Right(()))
     when(candeService.getApplicationForSubmission(applicationId)(hc))
@@ -177,7 +169,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     when(candeService.updateSubmissionSuccess(updateSubmissionSuccessRequest)(hc))
       .thenReturn(Future.successful(UpdateSubmissionSuccessResponse(application.updateSeqNumber + 1)))
 
-    Harness(service, candeService, cacheService, chrisConnector, generator, validator, aesEncryption)
+    Harness(service, candeService, cacheService, chrisConnector, generator, validator, aesEncryption, finalValidation)
   }
 
   "SubmitApplicationService.submit" should {
@@ -479,7 +471,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       verify(h.finalValidation, never()).validate(any(), any(), any(), any())
       verify(h.candeService, never()).updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc)
     }
-    
+
     "succeed when ChRIS submission returns status >= 200 and <= 207" in {
       forAll(Table("ChRIS status", 200 to 207: _*)) { status =>
         val h = harness()

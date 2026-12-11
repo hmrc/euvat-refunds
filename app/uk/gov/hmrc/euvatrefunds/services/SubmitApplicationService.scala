@@ -22,6 +22,7 @@ import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.connectors.ChrisConnector
 import uk.gov.hmrc.euvatrefunds.models.requests.{UpdateApplicationVersionRequest, UpdateSubmissionSuccessRequest}
 import uk.gov.hmrc.euvatrefunds.models.responses.*
+import uk.gov.hmrc.euvatrefunds.models.{FinalValidationError, FinalValidationException}
 import uk.gov.hmrc.euvatrefunds.services.chrisUtils.{SchemaValidator, SubmissionMessageGenerator}
 import uk.gov.hmrc.euvatrefunds.services.encryption.AesEncryption
 import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse}
