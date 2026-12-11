@@ -120,8 +120,8 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       val content = Base64.getEncoder.encodeToString("PDF".getBytes("UTF-8"))
       val attachment = SubmissionAttachmentDetails(
         attachmentNumber = Some(1),
-        fileName         = Some("receipt.pdf"),
-        fileType         = Some("application/pdf"),
+        fileName         = Some("receipt.jpg"),
+        fileType         = Some("jpg"),
         fileDescription  = Some("Receipt"),
         fileSize         = Some(3),
         fileContent      = Some(content)
@@ -142,12 +142,14 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       validator.validateEnvelope(generated.envelopeXml)
       generated.fiscalisXml should include("<cm:NameFree>Example Trader</cm:NameFree>")
       generated.fiscalisXml should include("<vr:AddressFree>First line Third line</vr:AddressFree>")
+      generated.fiscalisXml should include("<vr:FileType>image/jpeg</vr:FileType>")
+      generated.envelopeXml should include("<msg:Type>image/jpeg</msg:Type>")
 
       val payload = "<msg:Payload>([^<]+)</msg:Payload>".r.findFirstMatchIn(generated.envelopeXml).get.group(1)
       val zip = new ZipInputStream(new ByteArrayInputStream(Base64.getDecoder.decode(payload)))
       try {
         val entries = Iterator.continually(zip.getNextEntry).takeWhile(_ != null).map(_.getName).toList
-        entries shouldBe List("message.xml", "receipt.pdf")
+        entries shouldBe List("message.xml", "receipt.jpg")
       } finally {
         zip.close()
       }
@@ -238,7 +240,7 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
 
       val importWithSadReference = importDetails.copy(
         itemNumber            = Some(3),
-        hasSadReferenceNumber = Some("Y"),
+        hasSadReferenceNumber = Some("true"),
         sadReferenceNumber    = Some("SAD-REF-2"),
         referenceInformation  = None,
         goodsDescriptionText  = Some("  Office supplies  ")
@@ -275,7 +277,8 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       )
       val applicationWithRepresentative = application.copy(
         refundingCountryCode       = Some("MC"),
-        applicantTelephoneNumber   = Some(" 012345 "),
+        applicantTelephoneNumber   = Some("+44 (0)20-1234 5678"),
+        bankAccountOwnerType       = Some("thirdParty"),
         representativeId           = Some("DE123456"),
         representativeIdType       = Some("NVAT"),
         representativeCountry      = Some("DE"),
@@ -293,8 +296,10 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
 
       validator.validateFiscalis(generated.fiscalisXml)
       validator.validateEnvelope(generated.envelopeXml)
+      generated.fiscalisXml should include("<vr:OwnerType>representative</vr:OwnerType>")
       generated.fiscalisXml should include("<cm:NameFree>Agent &amp; Company</cm:NameFree>")
       generated.fiscalisXml should include("<vr:AddressFree>Agent Street</vr:AddressFree>")
+      generated.fiscalisXml should include("<vr:TelephoneNumber>+4402012345678</vr:TelephoneNumber>")
       generated.fiscalisXml should include("<vr:TelephoneNumber>067890</vr:TelephoneNumber>")
       generated.fiscalisXml should include("<msg:Language>fr</msg:Language>")
       generated.fiscalisXml should include("<vr:RefundingCountryCode>FR</vr:RefundingCountryCode>")
@@ -351,6 +356,16 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         generateSubmission(attachmentDetails = Seq(attachment.copy(fileContent = Some("not base64"))))
       }
       invalidBase64.getMessage shouldBe "Attachment content is not valid Base64: receipt.pdf"
+
+      val unsupportedFileType = intercept[IllegalStateException] {
+        generateSubmission(attachmentDetails = Seq(attachment.copy(fileType = Some("png"))))
+      }
+      unsupportedFileType.getMessage shouldBe "Unsupported attachment file type: png"
+
+      val invalidPhoneNumber = intercept[IllegalStateException] {
+        generateSubmission(applicationDetails = application.copy(applicantTelephoneNumber = Some("123 ext 4")))
+      }
+      invalidPhoneNumber.getMessage shouldBe "Phone number is not valid for the submission schema"
     }
 
     "fail when known facts contain no usable trader name" in {
