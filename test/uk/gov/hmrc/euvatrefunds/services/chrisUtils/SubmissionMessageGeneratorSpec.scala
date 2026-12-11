@@ -155,6 +155,17 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       }
     }
 
+    "accept applicant and representative bank account owner types" in {
+      Seq("applicant", "representative").foreach { ownerType =>
+        val generated = generateSubmission(
+          applicationDetails = application.copy(bankAccountOwnerType = Some(ownerType))
+        )
+
+        validator.validateFiscalis(generated.fiscalisXml)
+        generated.fiscalisXml should include(s"<vr:OwnerType>$ownerType</vr:OwnerType>")
+      }
+    }
+
     "map an XI application-reference prefix to GB only in the ChRIS envelope" in {
       val applicationNumber = "XI0000000000865661"
       val generated = generateSubmission(applicationDetails = application.copy(applicationNumber = Some(applicationNumber)))
