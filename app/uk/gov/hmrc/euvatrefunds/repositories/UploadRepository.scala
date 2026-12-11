@@ -48,59 +48,33 @@ class UploadRepository @Inject() (
       mongoComponent = mongoComponent,
       collectionName = UploadRepository.collectionName,
       domainFormat   = UploadRecord.format,
-      indexes = UploadRepository.indexes(
-        appConfig.validationStatusTtl.toSeconds
-      ),
+      indexes        = UploadRepository.indexes(appConfig.validationStatusTtl.toSeconds),
       replaceIndexes = appConfig.replaceIndexes
     ):
 
-  def findAll(
-    applicationId: Long
-  ): Future[Seq[UploadRecord]] =
+  def findAll(applicationId: Long): Future[Seq[UploadRecord]] =
     collection
       .find(byApplicationId(applicationId))
       .toFuture()
 
-  def find(
-    uploadId: String
-  ): Future[Option[UploadRecord]] =
+  def find(uploadId: String): Future[Option[UploadRecord]] =
     collection
       .find(byUploadId(uploadId))
       .headOption()
 
-  def findByReference(
-    applicationId: Long,
-    reference: String
-  ): Future[Option[UploadRecord]] =
+  def findByReference(applicationId: Long, reference: String): Future[Option[UploadRecord]] =
     collection
-      .find(
-        and(
-          byApplicationId(applicationId),
-          byReference(reference)
-        )
-      )
+      .find(and(byApplicationId(applicationId), byReference(reference)))
       .headOption()
 
-  def findAwaitingUpload(
-    applicationId: Long
-  ): Future[Option[UploadRecord]] =
+  def findAwaitingUpload(applicationId: Long): Future[Option[UploadRecord]] =
     collection
-      .find(
-        and(
-          byApplicationId(applicationId),
-          awaitingUpload
-        )
-      )
+      .find(and(byApplicationId(applicationId), awaitingUpload))
       .headOption()
 
-  def deleteFileContent(
-    uploadId: String
-  ): Future[Boolean] =
+  def deleteFileContent(uploadId: String): Future[Boolean] =
     collection
-      .updateOne(
-        byUploadId(uploadId),
-        unset("fileContent")
-      )
+      .updateOne(byUploadId(uploadId), unset("fileContent"))
       .toFuture()
       .map(_.getModifiedCount == 1)
 
@@ -113,30 +87,19 @@ class UploadRepository @Inject() (
    * The partial unique index also protects against concurrent requests
    * inserting two AWAITING_UPLOAD records for the same application.
    */
-  def replaceAwaitingUpload(
-    newUpload: UploadRecord,
-    replacing: Option[String]
-  ): Future[Boolean] =
+  def replaceAwaitingUpload(newUpload: UploadRecord, replacing: Option[String]): Future[Boolean] =
     if newUpload.fileStatus != FileStatus.AwaitingUpload then
       Future.failed(
         new IllegalArgumentException(
           s"Expected ${FileStatus.AwaitingUpload.jsonValue} status " +
-            s"when creating upload ${newUpload.uploadId}, " +
-            s"but found ${newUpload.fileStatus.jsonValue}"
+            s"when creating upload ${newUpload.uploadId}, " + s"but found ${newUpload.fileStatus.jsonValue}"
         )
       )
     else
-      for
-        _ <-
-          replacing.fold(Future.unit) { reference =>
-            deleteUpload(
-              applicationId = newUpload.applicationId,
-              reference     = reference
-            )
-          }
-
+      for {
+        _        <- replacing.fold(Future.unit)(reference => deleteUpload(applicationId = newUpload.applicationId, reference = reference))
         inserted <- insert(newUpload)
-      yield inserted
+      } yield inserted
 
   /*
    * Used when processing the Upscan callback.
@@ -153,87 +116,48 @@ class UploadRepository @Inject() (
    * AWAITING_UPLOAD. This prevents a duplicate callback from overwriting
    * an upload that has already been handled.
    */
-  def updateAwaitingUpload(
-    updatedUpload: UploadRecord
-  ): Future[Boolean] =
+  def updateAwaitingUpload(updatedUpload: UploadRecord): Future[Boolean] =
     validateCallbackStatus(updatedUpload) match
-      case Some(error) =>
-        Future.failed(error)
-
+      case Some(error) => Future.failed(error)
       case None =>
         collection
-          .replaceOne(
-            and(
-              byUploadId(updatedUpload.uploadId),
-              awaitingUpload
-            ),
-            updatedUpload
-          )
+          .replaceOne(and(byUploadId(updatedUpload.uploadId), awaitingUpload), updatedUpload)
           .toFuture()
           .map(_.getModifiedCount == 1)
 
-  private def validateCallbackStatus(
-    upload: UploadRecord
-  ): Option[IllegalArgumentException] =
+  private def validateCallbackStatus(upload: UploadRecord): Option[IllegalArgumentException] =
     upload.fileStatus match
-      case FileStatus.Ready | FileStatus.Failed =>
-        None
-
+      case FileStatus.Ready | FileStatus.Failed => None
       case other =>
         Some(
           new IllegalArgumentException(
-            s"Expected ${FileStatus.Ready.jsonValue} or " +
-              s"${FileStatus.Failed.jsonValue} status when updating " +
+            s"Expected ${FileStatus.Ready.jsonValue} or " + s"${FileStatus.Failed.jsonValue} status when updating " +
               s"upload ${upload.uploadId}, but found ${other.jsonValue}"
           )
         )
 
-  def deleteUpload(
-    applicationId: Long,
-    reference: String
-  ): Future[Boolean] =
+  def deleteUpload(applicationId: Long, reference: String): Future[Boolean] =
     collection
-      .deleteOne(
-        and(
-          byApplicationId(applicationId),
-          byReference(reference)
-        )
-      )
+      .deleteOne(and(byApplicationId(applicationId), byReference(reference)))
       .toFuture()
       .map(_.getDeletedCount > 0)
 
-  private def insert(
-    upload: UploadRecord
-  ): Future[Boolean] =
+  private def insert(upload: UploadRecord): Future[Boolean] =
     collection
       .insertOne(upload)
       .toFuture()
       .map(_ => true)
       .recover {
-        case exception: MongoWriteException if exception.getError.getCategory == ErrorCategory.DUPLICATE_KEY =>
-          false
+        case exception: MongoWriteException if exception.getError.getCategory == ErrorCategory.DUPLICATE_KEY => false
       }
 
-  private def byUploadId(
-    uploadId: String
-  ) =
-    equal("_id", uploadId)
+  private def byUploadId(uploadId: String) = equal("_id", uploadId)
 
-  private def byApplicationId(
-    applicationId: Long
-  ) =
-    equal("applicationId", applicationId)
+  private def byApplicationId(applicationId: Long) = equal("applicationId", applicationId)
 
-  private def byReference(
-    reference: String
-  ) =
-    equal("reference", reference)
+  private def byReference(reference: String) = equal("reference", reference)
 
-  private val awaitingUpload =
-    equal(
-      "fileStatus",
-      FileStatus.AwaitingUpload.jsonValue
-    )
+  private val awaitingUpload = equal("fileStatus", FileStatus.AwaitingUpload.jsonValue)
 
 object UploadRepository:
 
@@ -241,32 +165,23 @@ object UploadRepository:
    * Keep the existing collection name so this refactor does not create a
    * new Mongo collection or require migration of existing records.
    */
-  val collectionName: String =
-    "euvat-validation-status"
+  val collectionName: String = "euvat-validation-status"
 
-  def indexes(
-    ttlInSeconds: Long
-  ): Seq[IndexModel] =
+  def indexes(ttlInSeconds: Long): Seq[IndexModel] =
     Seq(
       IndexModel(
         keys = ascending("updatedAt"),
         indexOptions = IndexOptions()
           .name("updatedAt-ttl-index")
-          .expireAfter(
-            ttlInSeconds,
-            TimeUnit.SECONDS
-          )
+          .expireAfter(ttlInSeconds, TimeUnit.SECONDS)
       ),
       IndexModel(
-        keys = ascending("applicationId"),
-        indexOptions = IndexOptions()
-          .name("applicationId-index")
+        keys         = ascending("applicationId"),
+        indexOptions = IndexOptions().name("applicationId-index")
       ),
       IndexModel(
-        keys = ascending("reference"),
-        indexOptions = IndexOptions()
-          .name("reference-index")
-          .unique(true)
+        keys         = ascending("reference"),
+        indexOptions = IndexOptions().name("reference-index").unique(true)
       ),
       /*
        * Prevents two concurrent requests from storing separate
@@ -280,11 +195,6 @@ object UploadRepository:
         indexOptions = IndexOptions()
           .name("applicationId-awaiting-upload-index")
           .unique(true)
-          .partialFilterExpression(
-            equal(
-              "fileStatus",
-              FileStatus.AwaitingUpload.jsonValue
-            )
-          )
+          .partialFilterExpression(equal("fileStatus", FileStatus.AwaitingUpload.jsonValue))
       )
     )

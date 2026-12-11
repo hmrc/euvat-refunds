@@ -27,14 +27,15 @@ import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar
 import uk.gov.hmrc.euvatrefunds.models.UploadSummary
 import uk.gov.hmrc.euvatrefunds.models.requests.{AddAttachmentRequest, CompleteUploadRequest}
-import uk.gov.hmrc.euvatrefunds.models.responses.{AddAttachmentResponse, UploadStatusResponse, UploadSummaryResponse}
+import uk.gov.hmrc.euvatrefunds.models.responses.{AddAttachmentResponse, UploadSummaryResponse}
 import uk.gov.hmrc.euvatrefunds.models.upload.*
+import uk.gov.hmrc.euvatrefunds.models.upload.FailureReason.Rejected
 import uk.gov.hmrc.euvatrefunds.repositories.UploadRepository
 import uk.gov.hmrc.http.HeaderCarrier
 
 import java.time.Instant
-import scala.concurrent.duration.*
 import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.duration.*
 
 class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoSugar with ScalaFutures with BeforeAndAfterEach:
 
@@ -141,12 +142,13 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
 
   private val expectedAwaitingSummary =
     UploadSummary(
-      uploadId   = awaitingUpload.uploadId,
-      reference  = awaitingUpload.reference,
-      fileStatus = FileStatus.AwaitingUpload,
-      uploadUrl  = uploadUrl,
-      fields     = Some(fields),
-      fileName   = None
+      uploadId       = awaitingUpload.uploadId,
+      reference      = awaitingUpload.reference,
+      fileStatus     = FileStatus.AwaitingUpload,
+      uploadUrl      = uploadUrl,
+      fields         = Some(fields),
+      fileName       = None,
+      failureDetails = None
     )
 
   private val completeUploadRequest =
@@ -301,9 +303,10 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
               fileName   = Some("invoice.pdf")
             ),
             expectedAwaitingSummary.copy(
-              uploadId   = "upload-failed",
-              reference  = "ref-failed",
-              fileStatus = FileStatus.Failed
+              uploadId       = "upload-failed",
+              reference      = "ref-failed",
+              fileStatus     = FileStatus.Failed,
+              failureDetails = Some(FailureDetails(Rejected, "MIME type is not allowed"))
             )
           )
         )
@@ -383,114 +386,6 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       val thrown =
         service
           .getUploadSummary(applicationId)
-          .failed
-          .futureValue
-
-      thrown shouldBe exception
-    }
-  }
-
-  "EuVatFileUploadService.getUploadStatus" should {
-
-    "return AwaitingUpload status without file details" in {
-      when(
-        repository.find(awaitingUpload.uploadId)
-      ).thenReturn(
-        Future.successful(
-          Some(awaitingUpload)
-        )
-      )
-
-      val result =
-        service
-          .getUploadStatus(awaitingUpload.uploadId)
-          .futureValue
-
-      result shouldBe Some(
-        UploadStatusResponse(
-          fileStatus     = FileStatus.AwaitingUpload,
-          fileName       = None,
-          fileMimeType   = None,
-          fileSize       = None,
-          failureDetails = None
-        )
-      )
-    }
-
-    "return Ready status with file details" in {
-      when(
-        repository.find(readyUpload.uploadId)
-      ).thenReturn(
-        Future.successful(
-          Some(readyUpload)
-        )
-      )
-
-      val result =
-        service
-          .getUploadStatus(readyUpload.uploadId)
-          .futureValue
-
-      result shouldBe Some(
-        UploadStatusResponse(
-          fileStatus     = FileStatus.Ready,
-          fileName       = Some("invoice.pdf"),
-          fileMimeType   = Some("application/pdf"),
-          fileSize       = Some(139886L),
-          failureDetails = None
-        )
-      )
-    }
-
-    "return Failed status with failure details" in {
-      when(
-        repository.find(failedUpload.uploadId)
-      ).thenReturn(
-        Future.successful(
-          Some(failedUpload)
-        )
-      )
-
-      val result =
-        service
-          .getUploadStatus(failedUpload.uploadId)
-          .futureValue
-
-      result shouldBe Some(
-        UploadStatusResponse(
-          fileStatus     = FileStatus.Failed,
-          fileName       = None,
-          fileMimeType   = None,
-          fileSize       = None,
-          failureDetails = Some(failureDetails)
-        )
-      )
-    }
-
-    "return None when the upload does not exist" in {
-      when(repository.find("unknown-upload"))
-        .thenReturn(Future.successful(None))
-
-      service
-        .getUploadStatus("unknown-upload")
-        .futureValue shouldBe None
-    }
-
-    "propagate a repository failure" in {
-      val exception =
-        new RuntimeException(
-          "Mongo lookup failed"
-        )
-
-      when(
-        repository.find(awaitingUpload.uploadId)
-      ).thenReturn(
-        Future.failed(exception)
-      )
-
-      val thrown =
-        service
-          .getUploadStatus(awaitingUpload.uploadId)
           .failed
           .futureValue
 

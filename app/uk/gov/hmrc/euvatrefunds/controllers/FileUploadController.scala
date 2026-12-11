@@ -58,20 +58,6 @@ class FileUploadController @Inject() (
         }
     }
 
-  def getUploadStatus(uploadId: String): Action[AnyContent] =
-    Action.async {
-      uploadSummaryService
-        .getUploadStatus(uploadId)
-        .map {
-          case Some(response) => Ok(Json.toJson(response))
-          case None           => NotFound(Json.obj("errorMessage" -> "Upload not found", "errorCode" -> "UPLOAD_NOT_FOUND"))
-        }
-        .recover { case exception =>
-          logger.error(s"Failed to retrieve upload status for uploadId: $uploadId", exception)
-          InternalServerError(Json.obj("errorMessage" -> "Failed to retrieve upload status", "errorCode" -> "UPLOAD_STATUS_ERROR"))
-        }
-    }
-
   def addUploadedAttachment(applicationId: Long, uploadId: String): Action[JsValue] =
     Action.async(parse.json) { implicit request =>
       request.body
