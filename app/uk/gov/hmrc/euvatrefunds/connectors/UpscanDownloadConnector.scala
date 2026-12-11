@@ -23,25 +23,13 @@ import javax.inject.{Inject, Singleton}
 import scala.concurrent.{ExecutionContext, Future}
 
 @Singleton
-class UpscanDownloadConnector @Inject() (
-  wsClient: WSClient
-)(implicit ec: ExecutionContext):
+class UpscanDownloadConnector @Inject() (wsClient: WSClient)(implicit ec: ExecutionContext):
 
-  def download(
-    downloadUrl: String
-  ): Future[Array[Byte]] =
+  def download(downloadUrl: String): Future[Array[Byte]] =
     wsClient
       .url(downloadUrl)
       .get()
       .flatMap { response =>
-        if response.status == OK then
-          Future.successful(
-            response.bodyAsBytes.toArray
-          )
-        else
-          Future.failed(
-            new RuntimeException(
-              s"Unable to download file from Upscan. Received status: ${response.status}"
-            )
-          )
+        if response.status == OK then Future.successful(response.bodyAsBytes.toArray)
+        else Future.failed(new RuntimeException(s"Unable to download file from Upscan. Received status: ${response.status}"))
       }

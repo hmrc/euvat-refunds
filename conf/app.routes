@@ -20,18 +20,18 @@ POST      /get-sad-reference-count                                        uk.gov
 DELETE    /delete-import                                                  uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.deleteImport
 POST      /get-reference-information-count                                uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getReferenceInformationCount
 GET       /get-application-details/:applicationId                         uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getApplicationDetails(applicationId: Long)
-POST      /:applicationId/create-upload-tracking                          uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.createUploadTracking(applicationId: Long, successRedirect: Option[String] ?= None, errorRedirect: Option[String] ?= None)
 GET       /get-attachment-details/:applicationId/:attachmentNumber        uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getAttachmentDetails(applicationId: Long, attachmentNumber: Int)
 POST      /get-all-attachments                                            uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getAllAttachments
 GET       /get-full-attachment-details/:applicationId/:attachmentNumber   uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getFullAttachmentDetails(applicationId: Long, attachmentNumber: Int)
 DELETE    /delete-attachment                                              uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.deleteAttachment
-GET       /:applicationId/get-upload-results                              uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.getUploadSummary(applicationId: Long)
 GET       /get-application-for-submission/:applicationId                  uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getApplicationForSubmission(applicationId: Long)
 GET       /get-application-counts/:applicationId                          uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getApplicationCounts(applicationId: Long)
 GET       /get-submission-datetime/:applicationId                         uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getSubmissionDateTime(applicationId: Long)
-POST      /:applicationId/upscan-callback                                 uk.gov.hmrc.euvatrefunds.controllers.UpscanCallbackController.callback(applicationId: Long)
+POST      /:applicationId/create-upload-tracking                          uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.createUploadTracking(applicationId: Long, successRedirect: Option[String] ?= None, errorRedirect: Option[String] ?= None)
+GET       /:applicationId/get-upload-results                              uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.getUploadSummary(applicationId: Long)
 GET       /:uploadId/upload-status                                        uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.getUploadStatus(uploadId: String)
 POST      /:applicationId/uploads/:uploadId/add-attachment                uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.addUploadedAttachment(applicationId: Long, uploadId: String)
 DELETE    /:applicationId/delete-upload/:reference                        uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.deleteUpload(applicationId: Long, reference: String)
 GET       /submit-refund-application/:applicationId                       uk.gov.hmrc.euvatrefunds.controllers.SubmissionController.submitRefundApplication(applicationId: Long)
 GET       /final-validation/:applicationId                                uk.gov.hmrc.euvatrefunds.controllers.FinalValidationController.finalValidation(applicationId: Long)
+POST      /:applicationId/upscan-callback                                 uk.gov.hmrc.euvatrefunds.controllers.UpscanCallbackController.callback(applicationId: Long)

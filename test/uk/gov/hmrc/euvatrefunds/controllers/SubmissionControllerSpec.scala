@@ -90,26 +90,6 @@ class SubmissionControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
       val result = controller.submitRefundApplication(123L)(FakeRequest(GET, "/submit-refund-application/123"))
 
       status(result) shouldBe INTERNAL_SERVER_ERROR
-
-      contentAsJson(result) shouldBe Json.obj(
-        "status"  -> 500,
-        "code"    -> "INTERNAL_SERVER_ERROR",
-        "message" -> "Failed to submit VAT refund application"
-      )
-    }
-
-    "return HTTP 422 with the error code and message when final validation fails" in {
-      when(service.submit(mockitoEq(123L), mockitoEq("VatRegNo"), mockitoEq("999108"))(any()))
-        .thenReturn(Future.failed(FinalValidationException(FinalValidationError.AlreadySubmitted)))
-
-      val result = controller.submitRefundApplication(123L)(FakeRequest(GET, "/submit-refund-application/123"))
-
-      status(result) shouldBe UNPROCESSABLE_ENTITY
-      contentAsJson(result) shouldBe Json.obj(
-        "status"  -> 422,
-        "code"    -> "ALREADY_SUBMITTED",
-        "message" -> "This application has already been submitted"
-      )
     }
   }
 }

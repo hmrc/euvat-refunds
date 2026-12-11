@@ -19,23 +19,27 @@ package uk.gov.hmrc.euvatrefunds.services
 import com.typesafe.config.ConfigFactory
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.*
+import org.scalatest.OptionValues
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
+import org.scalatest.prop.TableDrivenPropertyChecks
+import org.scalatest.prop.TableDrivenPropertyChecks.*
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar
 import play.api.Configuration
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
-import uk.gov.hmrc.euvatrefunds.models.requests.UpdateApplicationVersionRequest
+import uk.gov.hmrc.euvatrefunds.connectors.ChrisConnector
+import uk.gov.hmrc.euvatrefunds.models.requests.{UpdateApplicationVersionRequest, UpdateSubmissionSuccessRequest}
 import uk.gov.hmrc.euvatrefunds.models.responses.*
 import uk.gov.hmrc.euvatrefunds.models.{FinalValidationError, FinalValidationException}
 import uk.gov.hmrc.euvatrefunds.services.chrisUtils.{GeneratedSubmission, SchemaValidator, SubmissionMessageGenerator}
 import uk.gov.hmrc.euvatrefunds.services.encryption.AesEncryption
-import uk.gov.hmrc.http.HeaderCarrier
+import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse}
 
 import java.time.LocalDateTime
 import scala.concurrent.{ExecutionContext, Future}
 
-class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with MockitoSugar with ScalaFutures {
+class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with MockitoSugar with ScalaFutures with OptionValues {
 
   implicit private val ec: ExecutionContext = ExecutionContext.global
   implicit private val hc: HeaderCarrier = HeaderCarrier()
@@ -70,7 +74,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     cipherText                 = None,
     encryptionStatus           = None,
     updateSeqNumber            = 2,
-    applicationStatus          = None,
+    applicationStatus          = Option("D"),
     submissionStatus           = None
   )
   private val imports = List(
@@ -98,10 +102,19 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
 
   private def harness(
     applicantKnownFacts: Option[TraderKnownFactsResponse] = Some(applicantFacts),
+    chrisConnector: ChrisConnector,
+    generator: SubmissionMessageGenerator,
+    validator: SchemaValidator,
+    aesEncryption: AesEncryption
+  )
+
+  private def harness(
+    applicantKnownFacts: Option[TraderKnownFactsResponse] = None,
     exemptApplicantVrn: Boolean = false
   ): Harness = {
     val candeService = mock[EuVatCandeService]
     val cacheService = mock[EuVatCacheService]
+    val chrisConnector = mock[ChrisConnector]
     val generator = mock[SubmissionMessageGenerator]
     val validator = mock[SchemaValidator]
     val aesEncryption = mock[AesEncryption]
@@ -119,6 +132,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     val service = new SubmitApplicationService(
       candeService,
       cacheService,
+      chrisConnector,
       generator,
       validator,
       aesEncryption,
@@ -126,8 +140,8 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       new AppConfig(configuration)
     )
 
-    when(finalValidation.validate(any(), any(), any(), any())).thenReturn(Right(()))
 
+    when(finalValidation.validate(any(), any(), any(), any())).thenReturn(Right(()))
     when(candeService.getApplicationForSubmission(applicationId)(hc))
       .thenReturn(Future.successful(submissionResponse))
     when(cacheService.retrieveTraderKnownFacts("123456789")(hc))
@@ -149,7 +163,21 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       )
     ).thenReturn(generated)
 
-    Harness(service, candeService, cacheService, generator, validator, aesEncryption, finalValidation)
+    Harness(service, candeService, cacheService, chrisConnector, generator, validator, aesEncryption, finalValidation)
+    when(chrisConnector.submitEnvelope(generated.envelopeXml, generated.correlationId)(hc))
+      .thenReturn(Future.successful(HttpResponse(200)))
+
+    val updateSubmissionSuccessRequest = UpdateSubmissionSuccessRequest(
+      applicationId        = applicationId,
+      applicationStatus    = application.applicationStatus.value,
+      submitterId          = "na",
+      submitterType        = "na",
+      updateSequenceNumber = application.updateSeqNumber
+    )
+    when(candeService.updateSubmissionSuccess(updateSubmissionSuccessRequest)(hc))
+      .thenReturn(Future.successful(UpdateSubmissionSuccessResponse(application.updateSeqNumber + 1)))
+
+    Harness(service, candeService, cacheService, chrisConnector, generator, validator, aesEncryption)
   }
 
   "SubmitApplicationService.submit" should {
@@ -450,6 +478,56 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
 
       verify(h.finalValidation, never()).validate(any(), any(), any(), any())
       verify(h.candeService, never()).updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc)
+    }
+    
+    "succeed when ChRIS submission returns status >= 200 and <= 207" in {
+      forAll(Table("ChRIS status", 200 to 207: _*)) { status =>
+        val h = harness()
+        when(h.chrisConnector.submitEnvelope(any(), any())(any())).thenReturn(Future.successful(HttpResponse(status)))
+
+        val result = h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
+        result shouldBe SubmitApplicationResponse(application.applicationNumber.value, submissionDateTime)
+      }
+    }
+
+    "fail when ChRIS submission returns status < 200" in {
+      forAll(Table("ChRIS status", 0 until 200: _*)) { status =>
+        val h = harness()
+        when(h.chrisConnector.submitEnvelope(any(), any())(any())).thenReturn(Future.successful(HttpResponse(status)))
+
+        val result = the[Exception] thrownBy h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
+        result.getMessage should include(s"ChRIS submission failed for applicationId: $applicationId")
+      }
+    }
+
+    "fail when ChRIS submission returns status > 207" in {
+      forAll(Table("ChRIS status", 208 to 599: _*)) { status =>
+        val h = harness()
+        when(h.chrisConnector.submitEnvelope(any(), any())(any())).thenReturn(Future.successful(HttpResponse(status)))
+
+        val result = the[Exception] thrownBy h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
+        result.getMessage should include(s"ChRIS submission failed for applicationId: $applicationId")
+      }
+    }
+
+    "fail when ChRIS submission fails" in {
+      val h = harness()
+      val errorMessage = "ChRIS submission failed"
+      val error = new RuntimeException(errorMessage)
+      when(h.chrisConnector.submitEnvelope(any(), any())(any())).thenReturn(Future.failed(error))
+
+      val result = the[Exception] thrownBy h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
+      result.getMessage should include(errorMessage)
+    }
+
+    "fail when update submission success fails" in {
+      val h = harness()
+      val errorMessage = "Submission success update failed"
+      val error = new RuntimeException(errorMessage)
+      when(h.candeService.updateSubmissionSuccess(any())(any())).thenReturn(Future.failed(error))
+
+      val result = the[Exception] thrownBy h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
+      result.getMessage should include(errorMessage)
     }
   }
 }

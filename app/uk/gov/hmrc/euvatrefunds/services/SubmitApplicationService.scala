@@ -19,12 +19,12 @@ package uk.gov.hmrc.euvatrefunds.services
 import com.google.inject.Inject
 import play.api.Logging
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
-import uk.gov.hmrc.euvatrefunds.models.requests.UpdateApplicationVersionRequest
+import uk.gov.hmrc.euvatrefunds.connectors.ChrisConnector
+import uk.gov.hmrc.euvatrefunds.models.requests.{UpdateApplicationVersionRequest, UpdateSubmissionSuccessRequest}
 import uk.gov.hmrc.euvatrefunds.models.responses.*
-import uk.gov.hmrc.euvatrefunds.models.FinalValidationException
 import uk.gov.hmrc.euvatrefunds.services.chrisUtils.{SchemaValidator, SubmissionMessageGenerator}
 import uk.gov.hmrc.euvatrefunds.services.encryption.AesEncryption
-import uk.gov.hmrc.http.HeaderCarrier
+import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse}
 
 import java.time.LocalDateTime
 import scala.concurrent.{ExecutionContext, Future}
@@ -32,6 +32,7 @@ import scala.concurrent.{ExecutionContext, Future}
 class SubmitApplicationService @Inject() (
   candeService: EuVatCandeService,
   cacheService: EuVatCacheService,
+  chrisConnector: ChrisConnector,
   messageGenerator: SubmissionMessageGenerator,
   schemaValidator: SchemaValidator,
   aesEncryption: AesEncryption,
@@ -74,8 +75,9 @@ class SubmitApplicationService @Inject() (
                   )
       _ = schemaValidator.validateFiscalis(generated.fiscalisXml)
       _ = schemaValidator.validateEnvelope(generated.envelopeXml)
-      submissionDate <- candeService.getSubmissionDateTime(applicationId)
-      // TODO: ChRIS transport is deferred to a follow-up ticket; this flow currently ends after validation.
+      submissionDate     <- candeService.getSubmissionDateTime(applicationId)
+      submissionResponse <- chrisConnector.submitEnvelope(generated.envelopeXml, generated.correlationId)
+      _                  <- handleChrisResponse(application, submissionResponse)
     } yield SubmitApplicationResponse(applicationNumber, LocalDateTime.parse(submissionDate.submissionDate))
 
   private def getApplication(applicationId: Long)(implicit hc: HeaderCarrier): Future[ApplicationSubmissionData] =
@@ -154,4 +156,31 @@ class SubmitApplicationService @Inject() (
       }
       .map(Future.successful)
       .getOrElse(Future.failed(new IllegalStateException(s"Missing required $description")))
+
+  private def handleChrisResponse(application: SubmissionApplicationDetails, submissionResponse: HttpResponse)(implicit hc: HeaderCarrier) = {
+    val applicationId = application.applicationId
+    if (submissionResponse.status >= 200 && submissionResponse.status <= 207) {
+      createUpdateSubmissionSuccessRequest(application) match {
+        case None =>
+          Future.failed(new RuntimeException("Failed to create UpdateSubmissionSuccessRequest"))
+        case Some(request) =>
+          candeService.updateSubmissionSuccess(request)
+      }
+    } else {
+      logger.error(s"ChRIS submission failed with status:${submissionResponse.status} for applicationId: $applicationId")
+      Future.failed(new RuntimeException(s"ChRIS submission failed for applicationId: $applicationId"))
+    }
+  }
+
+  private def createUpdateSubmissionSuccessRequest(application: SubmissionApplicationDetails): Option[UpdateSubmissionSuccessRequest] = {
+    application.applicationStatus.map { applicationStatus =>
+      UpdateSubmissionSuccessRequest(
+        applicationId        = application.applicationId,
+        applicationStatus    = applicationStatus,
+        submitterId          = "na",
+        submitterType        = "na",
+        updateSequenceNumber = application.updateSeqNumber
+      )
+    }
+  }
 }
