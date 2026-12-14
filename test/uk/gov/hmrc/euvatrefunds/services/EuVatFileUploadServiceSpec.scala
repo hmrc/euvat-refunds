@@ -26,8 +26,8 @@ import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar
 import uk.gov.hmrc.euvatrefunds.models.UploadSummary
-import uk.gov.hmrc.euvatrefunds.models.requests.{AddAttachmentRequest, CompleteUploadRequest}
-import uk.gov.hmrc.euvatrefunds.models.responses.{AddAttachmentResponse, UploadSummaryResponse}
+import uk.gov.hmrc.euvatrefunds.models.requests.{AddAttachmentRequest, CompleteUploadRequest, DeleteAttachmentRequest, GetAttachmentDetailsRequest}
+import uk.gov.hmrc.euvatrefunds.models.responses.{AddAttachmentResponse, DeleteAttachmentResponse, GetAttachmentDetailsResponse, UploadSummaryResponse}
 import uk.gov.hmrc.euvatrefunds.models.upload.*
 import uk.gov.hmrc.euvatrefunds.models.upload.FailureReason.Rejected
 import uk.gov.hmrc.euvatrefunds.repositories.UploadRepository
@@ -163,6 +163,28 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       updateSequenceNumber = 2
     )
 
+  private val deleteAttachmentRequest =
+    DeleteAttachmentRequest(
+      applicationId        = applicationId,
+      attachmentNumber     = 4,
+      updateSequenceNumber = 2
+    )
+
+  private val deleteAttachmentResponse =
+    DeleteAttachmentResponse(
+      updateSequenceNumber = 3
+    )
+
+  private val attachmentDetailsResponse =
+    GetAttachmentDetailsResponse(
+      attachmentNumber     = 4,
+      fileName             = Some("invoice.pdf"),
+      fileType             = Some("pdf"),
+      fileDescription      = Some("Supporting invoice"),
+      fileSize             = Some(137),
+      updateSequenceNumber = 2
+    )
+
   override protected def beforeEach(): Unit =
     super.beforeEach()
 
@@ -191,11 +213,22 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       Future.successful(addAttachmentResponse)
     )
 
+  private def stubSuccessfulDeleteAttachment(): Unit =
+    when(
+      euVatCandeService.deleteAttachment(
+        any[DeleteAttachmentRequest]
+      )(
+        any[HeaderCarrier]
+      )
+    ).thenReturn(
+      Future.successful(deleteAttachmentResponse)
+    )
+
   private def stubSuccessfulCleanup(
     uploadId: String = readyUpload.uploadId
   ): Unit =
     when(
-      repository.deleteFileContent(uploadId)
+      repository.markAddedToCande(uploadId, addAttachmentResponse.attachmentNumber)
     ).thenReturn(
       Future.successful(true)
     )
@@ -214,6 +247,28 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       )
 
     captor.getValue
+
+  private def stubAttachmentDetails(): Unit =
+    when(
+      euVatCandeService.getAttachmentDetails(
+        any[GetAttachmentDetailsRequest]
+      )(
+        any[HeaderCarrier]
+      )
+    ).thenReturn(
+      Future.successful(attachmentDetailsResponse)
+    )
+
+  private def stubSuccessfulUploadRemoval(): Unit =
+    when(
+      repository.deleteByAttachmentNumber(
+        applicationId,
+        deleteAttachmentRequest.attachmentNumber,
+        "invoice.pdf"
+      )
+    ).thenReturn(
+      Future.successful(true)
+    )
 
   "EuVatFileUploadService.getUploadSummary" should {
 
@@ -520,7 +575,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       captured.fileDescription shouldBe None
     }
 
-    "remove staged file content after Cande succeeds" in {
+    "remove staged file content and store the attachment number after Cande succeeds" in {
       stubReadyUpload()
       stubSuccessfulAddAttachment()
       stubSuccessfulCleanup()
@@ -534,8 +589,9 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
         .futureValue
 
       verify(repository)
-        .deleteFileContent(
-          readyUpload.uploadId
+        .markAddedToCande(
+          readyUpload.uploadId,
+          addAttachmentResponse.attachmentNumber
         )
     }
 
@@ -561,7 +617,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .deleteFileContent(any[String])
+        .markAddedToCande(any[String], any[Int])
     }
 
     "return UploadDoesNotBelongToApplication when the upload belongs to another application" in {
@@ -595,7 +651,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .deleteFileContent(any[String])
+        .markAddedToCande(any[String], any[Int])
     }
 
     "return UploadNotReady for an AwaitingUpload record" in {
@@ -622,7 +678,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .deleteFileContent(any[String])
+        .markAddedToCande(any[String], any[Int])
     }
 
     "return UploadNotReady for a Failed record" in {
@@ -649,7 +705,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .deleteFileContent(any[String])
+        .markAddedToCande(any[String], any[Int])
     }
 
     "return UploadDataMissing when a Ready upload has no upload details" in {
@@ -675,7 +731,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .deleteFileContent(any[String])
+        .markAddedToCande(any[String], any[Int])
     }
 
     "return UploadDataMissing when a Ready upload has no file content" in {
@@ -701,7 +757,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .deleteFileContent(any[String])
+        .markAddedToCande(any[String], any[Int])
     }
 
     "return InvalidFileType when the filename has an unsupported extension" in {
@@ -731,7 +787,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .deleteFileContent(any[String])
+        .markAddedToCande(any[String], any[Int])
     }
 
     "return InvalidFileType when the filename has no extension" in {
@@ -761,7 +817,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .deleteFileContent(any[String])
+        .markAddedToCande(any[String], any[Int])
     }
 
     "return InvalidFileType when the filename ends with a dot" in {
@@ -791,7 +847,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .deleteFileContent(any[String])
+        .markAddedToCande(any[String], any[Int])
     }
 
     "convert uppercase file extensions to lowercase" in {
@@ -1001,7 +1057,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .deleteFileContent(any[String])
+        .markAddedToCande(any[String], any[Int])
     }
 
     "return InvalidFileSize for a negative file size" in {
@@ -1031,7 +1087,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .deleteFileContent(any[String])
+        .markAddedToCande(any[String], any[Int])
     }
 
     "propagate a repository lookup failure" in {
@@ -1061,7 +1117,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .deleteFileContent(any[String])
+        .markAddedToCande(any[String], any[Int])
     }
 
     "propagate a Cande failure without removing staged file content" in {
@@ -1095,7 +1151,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       thrown shouldBe exception
 
       verify(repository, never())
-        .deleteFileContent(any[String])
+        .markAddedToCande(any[String], any[Int])
     }
 
     "still return Added when deleting staged content fails after Cande succeeds" in {
@@ -1108,8 +1164,9 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       stubSuccessfulAddAttachment()
 
       when(
-        repository.deleteFileContent(
-          readyUpload.uploadId
+        repository.markAddedToCande(
+          readyUpload.uploadId,
+          addAttachmentResponse.attachmentNumber
         )
       ).thenReturn(
         Future.failed(cleanupException)
@@ -1130,8 +1187,9 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
         )
 
       verify(repository)
-        .deleteFileContent(
-          readyUpload.uploadId
+        .markAddedToCande(
+          readyUpload.uploadId,
+          addAttachmentResponse.attachmentNumber
         )
     }
 
@@ -1140,8 +1198,9 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       stubSuccessfulAddAttachment()
 
       when(
-        repository.deleteFileContent(
-          readyUpload.uploadId
+        repository.markAddedToCande(
+          readyUpload.uploadId,
+          addAttachmentResponse.attachmentNumber
         )
       ).thenReturn(
         Future.successful(false)
@@ -1162,8 +1221,188 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
         )
 
       verify(repository)
-        .deleteFileContent(
-          readyUpload.uploadId
+        .markAddedToCande(
+          readyUpload.uploadId,
+          addAttachmentResponse.attachmentNumber
+        )
+    }
+  }
+
+  "EuVatFileUploadService.deleteAttachment" should {
+
+    "propagate a Cande failure without removing the upload record" in {
+      val exception =
+        new RuntimeException(
+          "Cande deleteAttachment failed"
+        )
+
+      stubAttachmentDetails()
+
+      when(
+        euVatCandeService.deleteAttachment(
+          any[DeleteAttachmentRequest]
+        )(
+          any[HeaderCarrier]
+        )
+      ).thenReturn(
+        Future.failed(exception)
+      )
+
+      val thrown =
+        service
+          .deleteAttachment(deleteAttachmentRequest)
+          .failed
+          .futureValue
+
+      thrown shouldBe exception
+
+      verify(repository, never())
+        .deleteByAttachmentNumber(any[Long], any[Int], any[String])
+    }
+
+    "still return the Cande response when removing the upload record fails" in {
+      val cleanupException =
+        new RuntimeException(
+          "Mongo delete failed"
+        )
+
+      stubAttachmentDetails()
+      stubSuccessfulDeleteAttachment()
+
+      when(
+        repository.deleteByAttachmentNumber(
+          applicationId,
+          deleteAttachmentRequest.attachmentNumber,
+          "invoice.pdf"
+        )
+      ).thenReturn(
+        Future.failed(cleanupException)
+      )
+
+      val result =
+        service
+          .deleteAttachment(deleteAttachmentRequest)
+          .futureValue
+
+      result shouldBe
+        deleteAttachmentResponse
+
+      verify(repository)
+        .deleteByAttachmentNumber(
+          applicationId,
+          deleteAttachmentRequest.attachmentNumber,
+          "invoice.pdf"
+        )
+    }
+
+    "delete from Cande without removing the upload record when the attachment details lookup fails" in {
+      val lookupException =
+        new RuntimeException(
+          "Cande getAttachmentDetails failed"
+        )
+
+      stubSuccessfulDeleteAttachment()
+
+      when(
+        euVatCandeService.getAttachmentDetails(
+          any[GetAttachmentDetailsRequest]
+        )(
+          any[HeaderCarrier]
+        )
+      ).thenReturn(
+        Future.failed(lookupException)
+      )
+
+      val result =
+        service
+          .deleteAttachment(deleteAttachmentRequest)
+          .futureValue
+
+      result shouldBe
+        deleteAttachmentResponse
+
+      verify(repository, never())
+        .deleteByAttachmentNumber(any[Long], any[Int], any[String])
+    }
+
+    "delete from Cande without removing the upload record when the attachment has no file name" in {
+
+      stubSuccessfulDeleteAttachment()
+
+      when(
+        euVatCandeService.getAttachmentDetails(
+          any[GetAttachmentDetailsRequest]
+        )(
+          any[HeaderCarrier]
+        )
+      ).thenReturn(
+        Future.successful(
+          attachmentDetailsResponse.copy(
+            fileName = None
+          )
+        )
+      )
+
+      val result =
+        service
+          .deleteAttachment(deleteAttachmentRequest)
+          .futureValue
+
+      result shouldBe
+        deleteAttachmentResponse
+
+      verify(repository, never())
+        .deleteByAttachmentNumber(any[Long], any[Int], any[String])
+    }
+
+    "still return the Cande response when no upload record matches" in {
+      stubAttachmentDetails()
+      stubSuccessfulDeleteAttachment()
+
+      when(
+        repository.deleteByAttachmentNumber(
+          applicationId,
+          deleteAttachmentRequest.attachmentNumber,
+          "invoice.pdf"
+        )
+      ).thenReturn(
+        Future.successful(false)
+      )
+
+      val result =
+        service
+          .deleteAttachment(deleteAttachmentRequest)
+          .futureValue
+
+      result shouldBe
+        deleteAttachmentResponse
+
+      verify(repository)
+        .deleteByAttachmentNumber(
+          applicationId,
+          deleteAttachmentRequest.attachmentNumber,
+          "invoice.pdf"
+        )
+    }
+
+    "return the Cande response and remove the upload record after Cande succeeds" in {
+      stubAttachmentDetails()
+      stubSuccessfulDeleteAttachment()
+      stubSuccessfulUploadRemoval()
+
+      val result =
+        service
+          .deleteAttachment(deleteAttachmentRequest)
+          .futureValue
+
+      result shouldBe
+        deleteAttachmentResponse
+
+      verify(repository)
+        .deleteByAttachmentNumber(
+          applicationId,
+          deleteAttachmentRequest.attachmentNumber,
+          "invoice.pdf"
         )
     }
   }

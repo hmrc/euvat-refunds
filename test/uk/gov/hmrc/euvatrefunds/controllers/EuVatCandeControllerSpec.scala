@@ -31,7 +31,7 @@ import uk.gov.hmrc.euvatrefunds.actions.AuthAction
 import uk.gov.hmrc.euvatrefunds.models.Attachment
 import uk.gov.hmrc.euvatrefunds.models.requests.*
 import uk.gov.hmrc.euvatrefunds.models.responses.*
-import uk.gov.hmrc.euvatrefunds.services.EuVatCandeService
+import uk.gov.hmrc.euvatrefunds.services.{EuVatCandeService, EuVatFileUploadService}
 import uk.gov.hmrc.http.{HeaderCarrier, SessionId, UpstreamErrorResponse}
 
 import java.time.LocalDateTime
@@ -42,6 +42,7 @@ class EuVatCandeControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
   implicit val ec: ExecutionContext = ExecutionContext.global
   implicit val hc: HeaderCarrier = HeaderCarrier()
   private val service = mock[EuVatCandeService]
+  private val fileUploadService = mock[EuVatFileUploadService]
 
   private val authAction: AuthAction = new AuthAction {
     override def parser: BodyParser[AnyContent] = stubControllerComponents().parsers.defaultBodyParser
@@ -64,11 +65,11 @@ class EuVatCandeControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
   }
 
   private val controller =
-    new EuVatCandeController(authAction, service, stubControllerComponents())
+    new EuVatCandeController(authAction, service, fileUploadService, stubControllerComponents())
 
   override def beforeEach(): Unit = {
     super.beforeEach()
-    reset(service)
+    reset(service, fileUploadService)
   }
 
   "EuVatCacheController.createApplication" should {
@@ -1014,7 +1015,7 @@ class EuVatCandeControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
     val deleteResponse = DeleteAttachmentResponse(updateSequenceNumber = 8)
 
     "return 200 with JSON when service returns the new update sequence number" in {
-      when(service.deleteAttachment(any())(any()))
+      when(fileUploadService.deleteAttachment(any())(any()))
         .thenReturn(Future.successful(deleteResponse))
 
       val result = controller.deleteAttachment()(
@@ -1047,7 +1048,7 @@ class EuVatCandeControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
     }
 
     "return 500 and log error when DB call fails" in {
-      when(service.deleteAttachment(any())(any()))
+      when(fileUploadService.deleteAttachment(any())(any()))
         .thenReturn(Future.failed(new RuntimeException("DB error")))
 
       val result = controller.deleteAttachment()(

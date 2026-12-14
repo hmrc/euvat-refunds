@@ -18,8 +18,8 @@ package uk.gov.hmrc.euvatrefunds.services
 
 import play.api.Logging
 import uk.gov.hmrc.euvatrefunds.models.UploadSummary
-import uk.gov.hmrc.euvatrefunds.models.requests.{AddAttachmentRequest, CompleteUploadRequest}
-import uk.gov.hmrc.euvatrefunds.models.responses.{AddAttachmentResponse, UploadSummaryResponse}
+import uk.gov.hmrc.euvatrefunds.models.requests.{AddAttachmentRequest, CompleteUploadRequest, DeleteAttachmentRequest, GetAttachmentDetailsRequest}
+import uk.gov.hmrc.euvatrefunds.models.responses.{AddAttachmentResponse, DeleteAttachmentResponse, UploadSummaryResponse}
 import uk.gov.hmrc.euvatrefunds.models.upload.{FileStatus, UploadRecord}
 import uk.gov.hmrc.euvatrefunds.repositories.UploadRepository
 import uk.gov.hmrc.http.HeaderCarrier
@@ -60,6 +60,43 @@ class EuVatFileUploadService @Inject() (repository: UploadRepository, euVatCande
       case Some(upload)                                          => addReadyUpload(upload = upload, request = request)
     }
 
+  def deleteAttachment(request: DeleteAttachmentRequest)(implicit hc: HeaderCarrier): Future[DeleteAttachmentResponse] =
+    for {
+      fileName <- findAttachmentFileName(request)
+      response <- euVatCandeService.deleteAttachment(request)
+      _        <- removeUploadAfterAttachmentDeleted(request, fileName)
+    } yield response
+
+  private def findAttachmentFileName(request: DeleteAttachmentRequest)(implicit hc: HeaderCarrier): Future[Option[String]] =
+    euVatCandeService
+      .getAttachmentDetails(GetAttachmentDetailsRequest(applicationId = request.applicationId, attachmentNumber = request.attachmentNumber))
+      .map(_.fileName)
+      .recover { case exception =>
+        logger.warn(s"Could not get attachment details for attachment ${request.attachmentNumber}, applicationId: ${request.applicationId}",
+                    exception
+                   )
+        None
+      }
+
+  private def removeUploadAfterAttachmentDeleted(request: DeleteAttachmentRequest, fileName: Option[String]): Future[Unit] =
+    fileName match {
+      case None =>
+        logger.warn(s"No file name for attachment ${request.attachmentNumber}, applicationId: ${request.applicationId}. Upload record was no removed")
+        Future.unit
+      case Some(name) =>
+        repository
+          .deleteByAttachmentNumber(applicationId = request.applicationId, attachmentNumber = request.attachmentNumber, fileName = name)
+          .map {
+            case true  => ()
+            case false => logger.warn(s"No upload record found for attachment ${request.attachmentNumber}, applicationId: ${request.applicationId}")
+          }
+          .recover { case exception =>
+            logger.error(
+              s"Could not remove upload record for attachment ${request.attachmentNumber}, applicationId: ${request.applicationId}, exception"
+            )
+          }
+    }
+
   private val supportedFileTypes = Set("pdf", "jpeg", "jpg", "tiff", "tif")
 
   private def getFileType(fileName: String): Option[String] =
@@ -88,7 +125,9 @@ class EuVatFileUploadService @Inject() (repository: UploadRepository, euVatCande
 
             euVatCandeService
               .addAttachment(addAttachmentRequest)
-              .flatMap(response => clearFileContentAfterSuccess(upload.uploadId).map(_ => AddUploadedAttachmentResult.Added(response)))
+              .flatMap(response =>
+                clearFileContentAfterSuccess(upload.uploadId, response.attachmentNumber).map(_ => AddUploadedAttachmentResult.Added(response))
+              )
 
           case (None, _) => Future.successful(AddUploadedAttachmentResult.InvalidFileType)
           case (_, None) => Future.successful(AddUploadedAttachmentResult.InvalidFileSize)
@@ -104,9 +143,9 @@ class EuVatFileUploadService @Inject() (repository: UploadRepository, euVatCande
 
       Option.when(sizeInKb <= 9999)(sizeInKb.toInt)
 
-  private def clearFileContentAfterSuccess(uploadId: String): Future[Unit] =
+  private def clearFileContentAfterSuccess(uploadId: String, attachmentNumber: Int): Future[Unit] =
     repository
-      .deleteFileContent(uploadId)
+      .markAddedToCande(uploadId = uploadId, attachmentNumber = attachmentNumber)
       .map {
         case true  => ()
         case false => logger.warn(s"Temporary file content was not removed for upload $uploadId after successful attachment creation")
