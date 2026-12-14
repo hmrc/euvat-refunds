@@ -26,8 +26,8 @@ import play.api.libs.json.Json
 import play.api.mvc.{AnyContent, BodyParser, Request, Result}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import uk.gov.hmrc.euvatrefunds.actions.AuthAction
-import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
+import uk.gov.hmrc.euvatrefunds.actions.{AgentAction, AuthAction}
+import uk.gov.hmrc.euvatrefunds.models.requests.{AuthenticatedAgentRequest, AuthenticatedRequest}
 import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.euvatrefunds.services.EuVatCacheService
 import uk.gov.hmrc.http.{HeaderCarrier, SessionId}
@@ -54,15 +54,23 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         request,
         credId          = "cred-123",
         sessionId       = SessionId("session-123"),
-        identifierName  = "VatRegNo",
+        identifierName  = "AgentRefNo",
         identifierValue = "999108"
       )
       block(fakeAuthReq)
     }
   }
 
-  private val controller =
-    new EuVatCacheController(authAction, service, stubControllerComponents())
+  private val agentAction: AgentAction = new AgentAction {
+    override protected def executionContext: ExecutionContext = ec
+
+    override protected def transform[A](
+      request: AuthenticatedRequest[A]
+    ): Future[AuthenticatedAgentRequest[A]] =
+      Future.successful(request.asAgent)
+  }
+
+  private val controller = new EuVatCacheController(authAction, service, agentAction, stubControllerComponents())
 
   private val facts = TraderKnownFactsResponse(
     vatRegNumber = 123456789,

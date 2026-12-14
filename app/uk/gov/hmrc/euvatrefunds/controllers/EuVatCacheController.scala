@@ -20,7 +20,7 @@ import com.google.inject.Inject
 import play.api.Logging
 import play.api.libs.json.Json
 import play.api.mvc.{Action, AnyContent, ControllerComponents}
-import uk.gov.hmrc.euvatrefunds.actions.AuthAction
+import uk.gov.hmrc.euvatrefunds.actions.{AgentAction, AuthAction}
 import uk.gov.hmrc.euvatrefunds.services.EuVatCacheService
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 
@@ -29,6 +29,7 @@ import scala.concurrent.ExecutionContext
 class EuVatCacheController @Inject() (
   authorise: AuthAction,
   service: EuVatCacheService,
+  isAgent: AgentAction,
   val cc: ControllerComponents
 )(implicit ec: ExecutionContext)
     extends BackendController(cc)
@@ -46,7 +47,7 @@ class EuVatCacheController @Inject() (
     serviceName: String,
     gracePeriod: Int = 14400
   ): Action[AnyContent] =
-    authorise.async { implicit request =>
+    (authorise andThen isAgent).async { implicit request =>
       service
         .getClientListDownloadStatus(
           credentialId,
