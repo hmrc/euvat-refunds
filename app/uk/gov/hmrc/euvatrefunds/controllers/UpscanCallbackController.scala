@@ -40,11 +40,12 @@ class UpscanCallbackController @Inject() (
 
   final def callback(applicationId: Long): Action[Either[MaxSizeExceeded, String]] =
     Action(parse.maxLength(UpscanCallbackController.maxBodySize, parse.tolerantText)).async { request =>
-      request.body match
+      request.body match {
         case Left(MaxSizeExceeded(length)) =>
           logger.warn(s"Upscan callback body for application $applicationId exceeded $length bytes")
           Future.successful(BadRequest(Json.obj("errorMessage" -> s"Body exceeded the maximum of $length bytes", "errorCode" -> "PAYLOAD_TOO_LARGE")))
         case Right(body) => parseCallback(applicationId, body)
+      }
     }
 
   private def parseCallback(applicationId: Long, body: String): Future[Result] =

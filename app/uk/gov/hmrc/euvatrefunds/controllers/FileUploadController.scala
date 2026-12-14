@@ -36,10 +36,15 @@ class FileUploadController @Inject() (
     extends BackendController(cc)
     with Logging:
 
-  def createUploadTracking(applicationId: Long, successRedirect: Option[String], errorRedirect: Option[String]): Action[AnyContent] =
+  def createUploadTracking(
+    applicationId: Long,
+    successRedirect: Option[String],
+    errorRedirect: Option[String],
+    maximumFileSize: Option[Long]
+  ): Action[AnyContent] =
     authorise.async { implicit request =>
       createUploadTrackingService
-        .createUploadTracking(applicationId, successRedirect, errorRedirect)
+        .createUploadTracking(applicationId, successRedirect, errorRedirect, maximumFileSize)
         .map {
           case Right(response) =>
             Created(Json.toJson(response))
@@ -50,20 +55,6 @@ class FileUploadController @Inject() (
         .recover { case ex: Exception =>
           logger.error(s"Error while creating upload tracking for application $applicationId", ex)
           InternalServerError("Failed to create upload tracking")
-        }
-    }
-
-  def getUploadStatus(uploadId: String): Action[AnyContent] =
-    Action.async {
-      uploadSummaryService
-        .getUploadStatus(uploadId)
-        .map {
-          case Some(response) => Ok(Json.toJson(response))
-          case None           => NotFound(Json.obj("errorMessage" -> "Upload not found", "errorCode" -> "UPLOAD_NOT_FOUND"))
-        }
-        .recover { case exception =>
-          logger.error(s"Failed to retrieve upload status for uploadId: $uploadId", exception)
-          InternalServerError(Json.obj("errorMessage" -> "Failed to retrieve upload status", "errorCode" -> "UPLOAD_STATUS_ERROR"))
         }
     }
 

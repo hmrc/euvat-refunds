@@ -35,73 +35,26 @@ object UpscanCallbackResult:
 
 @ImplementedBy(classOf[UpscanCallbackServiceImpl])
 trait UpscanCallbackService:
-
-  def handleCallback(
-    applicationId: Long,
-    callback: UpscanCallbackRequest
-  ): Future[UpscanCallbackResult]
+  def handleCallback(applicationId: Long, callback: UpscanCallbackRequest): Future[UpscanCallbackResult]
 
 @Singleton
-class UpscanCallbackServiceImpl @Inject() (
-  repository: UploadRepository,
-  upscanDownloadConnector: UpscanDownloadConnector,
-  clock: Clock
-)(implicit ec: ExecutionContext)
-    extends UpscanCallbackService:
-
-  override def handleCallback(
-    applicationId: Long,
-    callback: UpscanCallbackRequest
-  ): Future[UpscanCallbackResult] =
+class UpscanCallbackServiceImpl @Inject() (repository: UploadRepository, upscanDownloadConnector: UpscanDownloadConnector, clock: Clock)(implicit
+  ec: ExecutionContext
+) extends UpscanCallbackService:
+  override def handleCallback(applicationId: Long, callback: UpscanCallbackRequest): Future[UpscanCallbackResult] =
     repository
-      .findByReference(
-        applicationId,
-        callback.reference
-      )
+      .findByReference(applicationId, callback.reference)
       .flatMap {
-        case None =>
-          Future.successful(
-            UpscanCallbackResult.StaleReference
-          )
-
-        case Some(stored) if stored.fileStatus != FileStatus.AwaitingUpload =>
-          Future.successful(
-            UpscanCallbackResult.AlreadyHandled
-          )
-
-        case Some(stored) =>
-          record(stored, callback)
+        case None                                                           => Future.successful(UpscanCallbackResult.StaleReference)
+        case Some(stored) if stored.fileStatus != FileStatus.AwaitingUpload => Future.successful(UpscanCallbackResult.AlreadyHandled)
+        case Some(stored)                                                   => record(stored, callback)
       }
 
-  private def record(
-    stored: UploadRecord,
-    callback: UpscanCallbackRequest
-  ): Future[UpscanCallbackResult] =
+  private def record(stored: UploadRecord, callback: UpscanCallbackRequest): Future[UpscanCallbackResult] =
     callback match {
-      case UpscanCallbackRequest.Ready(
-            _,
-            downloadUrl,
-            _
-          ) if downloadUrl.isBlank =>
-        Future.successful(
-          UpscanCallbackResult.MissingDownloadUrl
-        )
-
-      case UpscanCallbackRequest.Ready(
-            _,
-            downloadUrl,
-            uploadDetails
-          ) =>
-        handleReadyCallback(
-          stored,
-          downloadUrl,
-          uploadDetails
-        )
-
-      case UpscanCallbackRequest.Failed(
-            _,
-            failureDetails
-          ) =>
+      case UpscanCallbackRequest.Ready(_, downloadUrl, _) if downloadUrl.isBlank => Future.successful(UpscanCallbackResult.MissingDownloadUrl)
+      case UpscanCallbackRequest.Ready(_, downloadUrl, uploadDetails)            => handleReadyCallback(stored, downloadUrl, uploadDetails)
+      case UpscanCallbackRequest.Failed(_, failureDetails) =>
         store(
           stored.copy(
             fileStatus     = FileStatus.Failed,
@@ -114,11 +67,7 @@ class UpscanCallbackServiceImpl @Inject() (
         )
     }
 
-  private def handleReadyCallback(
-    stored: UploadRecord,
-    downloadUrl: String,
-    uploadDetails: UploadDetails
-  ): Future[UpscanCallbackResult] =
+  private def handleReadyCallback(stored: UploadRecord, downloadUrl: String, uploadDetails: UploadDetails): Future[UpscanCallbackResult] =
     upscanDownloadConnector
       .download(downloadUrl)
       .flatMap { fileContent =>
@@ -134,15 +83,10 @@ class UpscanCallbackServiceImpl @Inject() (
         )
       }
 
-  private def store(
-    upload: UploadRecord
-  ): Future[UpscanCallbackResult] =
+  private def store(upload: UploadRecord): Future[UpscanCallbackResult] =
     repository
       .updateAwaitingUpload(upload)
       .map {
-        case true =>
-          UpscanCallbackResult.Accepted
-
-        case false =>
-          UpscanCallbackResult.AlreadyHandled
+        case true  => UpscanCallbackResult.Accepted
+        case false => UpscanCallbackResult.AlreadyHandled
       }

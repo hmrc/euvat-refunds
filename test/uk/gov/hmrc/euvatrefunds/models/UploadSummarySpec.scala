@@ -40,12 +40,13 @@ class UploadSummarySpec extends AnyWordSpec with Matchers {
 
   private val uploadSummary =
     UploadSummary(
-      uploadId   = uploadId,
-      reference  = reference,
-      fileStatus = FileStatus.AwaitingUpload,
-      fileName   = None,
-      uploadUrl  = uploadUrl,
-      fields     = Some(fields)
+      uploadId       = uploadId,
+      reference      = reference,
+      fileStatus     = FileStatus.AwaitingUpload,
+      fileName       = None,
+      uploadUrl      = uploadUrl,
+      fields         = Some(fields),
+      failureDetails = None
     )
 
   "UploadSummary writes" should {
@@ -170,12 +171,13 @@ class UploadSummarySpec extends AnyWordSpec with Matchers {
         UploadSummary.format
       ) shouldBe JsSuccess(
         UploadSummary(
-          uploadId   = uploadId,
-          reference  = reference,
-          fileStatus = FileStatus.AwaitingUpload,
-          fileName   = None,
-          uploadUrl  = uploadUrl,
-          fields     = None
+          uploadId       = uploadId,
+          reference      = reference,
+          fileStatus     = FileStatus.AwaitingUpload,
+          fileName       = None,
+          uploadUrl      = uploadUrl,
+          fields         = None,
+          failureDetails = None
         )
       )
     }

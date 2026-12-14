@@ -30,8 +30,8 @@ import play.api.test.Helpers.*
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
 import uk.gov.hmrc.euvatrefunds.models.UploadSummary
 import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
-import uk.gov.hmrc.euvatrefunds.models.responses.{CreateUploadTrackingResponse, UploadStatusResponse, UploadSummaryResponse}
-import uk.gov.hmrc.euvatrefunds.models.upload.{FailureDetails, FailureReason, FileStatus}
+import uk.gov.hmrc.euvatrefunds.models.responses.{CreateUploadTrackingResponse, UploadSummaryResponse}
+import uk.gov.hmrc.euvatrefunds.models.upload.FileStatus
 import uk.gov.hmrc.euvatrefunds.services.{CreateUploadTrackingError, CreateUploadTrackingService, EuVatFileUploadService}
 import uk.gov.hmrc.http.SessionId
 
@@ -120,6 +120,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
           .createUploadTracking(
             any[Long](),
             any(),
+            any(),
             any()
           )(any())
       ).thenReturn(
@@ -132,6 +133,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         controller
           .createUploadTracking(
             applicationId,
+            None,
             None,
             None
           )(request)
@@ -149,6 +151,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
           .createUploadTracking(
             any[Long](),
             any(),
+            any(),
             any()
           )(any())
       ).thenReturn(
@@ -163,6 +166,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         controller
           .createUploadTracking(
             applicationId,
+            None,
             None,
             None
           )(request)
@@ -180,6 +184,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
           .createUploadTracking(
             any[Long](),
             any(),
+            any(),
             any()
           )(any())
       ).thenReturn(
@@ -194,6 +199,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         controller
           .createUploadTracking(
             applicationId,
+            None,
             None,
             None
           )(request)
@@ -218,6 +224,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
           .createUploadTracking(
             any[Long](),
             any(),
+            any(),
             any()
           )(any())
       ).thenReturn(
@@ -231,7 +238,8 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
           .createUploadTracking(
             applicationId,
             Some(successRedirect),
-            Some(errorRedirect)
+            Some(errorRedirect),
+            None
           )(request)
 
       status(result) shouldBe CREATED
@@ -240,8 +248,24 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         .createUploadTracking(
           mockitoEq(applicationId),
           mockitoEq(Some(successRedirect)),
-          mockitoEq(Some(errorRedirect))
+          mockitoEq(Some(errorRedirect)),
+          mockitoEq(None)
         )(any())
+    }
+
+    "pass the maximum file size to the service" in {
+      when(
+        createUploadTrackingService
+          .createUploadTracking(any[Long](), any(), any(), any())(any())
+      ).thenReturn(Future.successful(Right(response)))
+
+      val result =
+        controller.createUploadTracking(applicationId, None, None, Some(1000L))(request)
+
+      status(result) shouldBe CREATED
+
+      verify(createUploadTrackingService)
+        .createUploadTracking(mockitoEq(applicationId), mockitoEq(None), mockitoEq(None), mockitoEq(Some(1000L)))(any())
     }
   }
 
@@ -271,7 +295,8 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
                 "x-amz-signature" -> "xxxx"
               )
             ),
-            fileName = None
+            fileName       = None,
+            failureDetails = None
           )
         )
       )
@@ -306,12 +331,13 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
           applicationId = applicationId,
           uploads = Seq(
             UploadSummary(
-              uploadId   = "upload-1",
-              reference  = "ref-1",
-              fileStatus = FileStatus.Ready,
-              uploadUrl  = "https://xxxx/upscan-upload-proxy/bucketName",
-              fields     = Some(Map("key" -> "ref-1")),
-              fileName   = Some("invoice.pdf")
+              uploadId       = "upload-1",
+              reference      = "ref-1",
+              fileStatus     = FileStatus.Ready,
+              uploadUrl      = "https://xxxx/upscan-upload-proxy/bucketName",
+              fields         = Some(Map("key" -> "ref-1")),
+              fileName       = Some("invoice.pdf"),
+              failureDetails = None
             )
           )
         )
@@ -376,138 +402,6 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
       contentAsString(result) should include(
         "Currently experiencing issues with our service"
       )
-    }
-  }
-
-  "FileUploadController.getUploadStatus" should {
-
-    val uploadId =
-      "upload-123"
-
-    val request =
-      FakeRequest(
-        GET,
-        s"/$uploadId/upload-status"
-      )
-
-    "return 200 with AwaitingUpload status" in {
-
-      val response =
-        UploadStatusResponse(
-          fileStatus = FileStatus.AwaitingUpload
-        )
-
-      when(
-        fileUploadService
-          .getUploadStatus(uploadId)
-      ).thenReturn(
-        Future.successful(
-          Some(response)
-        )
-      )
-
-      val result =
-        controller
-          .getUploadStatus(uploadId)(request)
-
-      status(result) shouldBe OK
-
-      contentAsJson(result) shouldBe
-        Json.toJson(response)
-    }
-
-    "return 200 with file details when the upload is Ready" in {
-
-      val response =
-        UploadStatusResponse(
-          fileStatus   = FileStatus.Ready,
-          fileName     = Some("invoice.pdf"),
-          fileMimeType = Some("application/pdf"),
-          fileSize     = Some(139886L)
-        )
-
-      when(
-        fileUploadService
-          .getUploadStatus(uploadId)
-      ).thenReturn(
-        Future.successful(
-          Some(response)
-        )
-      )
-
-      val result =
-        controller
-          .getUploadStatus(uploadId)(request)
-
-      status(result) shouldBe OK
-
-      contentAsJson(result) shouldBe
-        Json.toJson(response)
-    }
-
-    "return 200 with failure details when the upload has Failed" in {
-
-      val failureDetails =
-        FailureDetails(
-          failureReason = FailureReason.Rejected,
-          message       = "MIME type is not allowed"
-        )
-
-      val response =
-        UploadStatusResponse(
-          fileStatus     = FileStatus.Failed,
-          failureDetails = Some(failureDetails)
-        )
-
-      when(
-        fileUploadService
-          .getUploadStatus(uploadId)
-      ).thenReturn(
-        Future.successful(
-          Some(response)
-        )
-      )
-
-      val result =
-        controller
-          .getUploadStatus(uploadId)(request)
-
-      status(result) shouldBe OK
-
-      contentAsJson(result) shouldBe
-        Json.toJson(response)
-    }
-
-    "return 404 when the upload does not exist" in {
-
-      when(
-        fileUploadService
-          .getUploadStatus(uploadId)
-      ).thenReturn(
-        Future.successful(None)
-      )
-
-      val result =
-        controller
-          .getUploadStatus(uploadId)(request)
-
-      status(result) shouldBe NOT_FOUND
-    }
-
-    "return 500 when the service fails" in {
-      when(
-        fileUploadService.getUploadStatus(uploadId)
-      ).thenReturn(
-        Future.failed(
-          new RuntimeException("Mongo failure")
-        )
-      )
-
-      val result =
-        controller
-          .getUploadStatus(uploadId)(request)
-
-      status(result) shouldBe INTERNAL_SERVER_ERROR
     }
   }
 

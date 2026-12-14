@@ -664,4 +664,20 @@ class CreateUploadTrackingServiceSpec extends AnyWordSpec with Matchers with Moc
 
       thrown shouldBe exception
     }
+
+    "use the maximum file size passed in when it is below the configured limit" in {
+      uploadStartsWith(inProgress = None)
+
+      service.createUploadTracking(applicationId, maximumFileSize = Some(1000L)).futureValue
+
+      verify(upscan).initiate(mockitoEq(expectedUpscanRequest.copy(maximumFileSize = 1000L)))(any())
+    }
+
+    "never send more than the configured maximum file size" in {
+      uploadStartsWith(inProgress = None)
+
+      service.createUploadTracking(applicationId, maximumFileSize = Some(10000000L)).futureValue
+
+      verify(upscan).initiate(mockitoEq(expectedUpscanRequest))(any())
+    }
   }

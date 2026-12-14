@@ -17,7 +17,7 @@
 package uk.gov.hmrc.euvatrefunds.models
 
 import play.api.libs.json.*
-import uk.gov.hmrc.euvatrefunds.models.upload.FileStatus
+import uk.gov.hmrc.euvatrefunds.models.upload.{FailureDetails, FileStatus}
 
 final case class UploadSummary(
   uploadId: String,
@@ -25,7 +25,8 @@ final case class UploadSummary(
   fileStatus: FileStatus,
   fileName: Option[String],
   uploadUrl: String,
-  fields: Option[Map[String, String]] = None
+  fields: Option[Map[String, String]] = None,
+  failureDetails: Option[FailureDetails]
 )
 
 object UploadSummary {
@@ -38,10 +39,8 @@ object UploadSummary {
     )
 
     (uploadSummary.uploadUrl, uploadSummary.fields) match {
-      case (url, Some(fields)) =>
-        mandatoryFields + ("uploadUrl" -> Json.toJson(url)) + ("fields" -> Json.toJson(fields))
-      case _ =>
-        mandatoryFields
+      case (url, Some(fields)) => mandatoryFields + ("uploadUrl" -> Json.toJson(url)) + ("fields" -> Json.toJson(fields))
+      case _                   => mandatoryFields
     }
   }
 

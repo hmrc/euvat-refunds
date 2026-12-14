@@ -176,7 +176,10 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     val nameElement = append(document, parent, vatRefundNamespace, "vr:Name")
     text(document, nameElement, commonNamespace, "cm:NameFree", name)
     text(document, parent, vatRefundNamespace, "vr:AddressFree", address)
-    telephoneNumber.filter(_.trim.nonEmpty).foreach(phone => text(document, parent, vatRefundNamespace, "vr:TelephoneNumber", phone.trim))
+    telephoneNumber
+      .map(_.trim)
+      .filter(_.nonEmpty)
+      .foreach(phone => text(document, parent, vatRefundNamespace, "vr:TelephoneNumber", normalizePhoneNumber(phone)))
   }
 
   private def traderDetails(knownFacts: Option[TraderKnownFactsResponse], traderDescription: String): (String, String) =
@@ -217,7 +220,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
   private def appendBankAccount(document: Document, parent: Element, application: SubmissionApplicationDetails): Unit = {
     val bank = append(document, parent, vatRefundNamespace, "vr:DetailedBankAccount")
     text(document, bank, vatRefundNamespace, "vr:OwnerName", required(application.bankAccountOwnerName, "bank account owner name"))
-    text(document, bank, vatRefundNamespace, "vr:OwnerType", required(application.bankAccountOwnerType, "bank account owner type").toLowerCase)
+    text(document, bank, vatRefundNamespace, "vr:OwnerType", bankAccountOwnerType(application.bankAccountOwnerType))
     text(document, bank, vatRefundNamespace, "vr:IBAN", required(application.ibanCode, "bank IBAN"))
     text(document, bank, vatRefundNamespace, "vr:BIC", required(application.bicCode, "bank BIC"))
     text(document, bank, vatRefundNamespace, "vr:Currency", required(application.bankAccountCurrencyCode, "bank account currency"))
@@ -232,7 +235,11 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
   ): Unit = {
     val information = append(document, parent, vatRefundNamespace, "vr:ImportInformation")
     text(document, information, vatRefundNamespace, "vr:SequenceNumber", sequenceNumber.toString)
-    if (item.hasSadReferenceNumber.exists(_.equalsIgnoreCase("Y"))) {
+    if (
+      item.hasSadReferenceNumber.exists { value =>
+        value.trim.equalsIgnoreCase("Y") || value.trim.equalsIgnoreCase("true")
+      }
+    ) {
       text(document, information, vatRefundNamespace, "vr:ReferenceNumber", required(item.sadReferenceNumber, "import SAD reference number"))
     } else {
       text(document, information, vatRefundNamespace, "vr:ReferenceInformation", required(item.referenceInformation, "import reference information"))
@@ -393,7 +400,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
 
   private def appendDocumentCopy(document: Document, parent: Element, attachment: SubmissionAttachmentDetails): Unit = {
     val copy = append(document, parent, vatRefundNamespace, "vr:DocumentCopy")
-    text(document, copy, vatRefundNamespace, "vr:FileType", required(attachment.fileType, "attachment file type"))
+    text(document, copy, vatRefundNamespace, "vr:FileType", attachmentMimeType(attachment.fileType))
     text(document, copy, vatRefundNamespace, "vr:FileName", safeFileName(attachment.fileName))
     attachment.fileDescription
       .filter(_.trim.nonEmpty)
@@ -455,7 +462,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
       attachments.foreach { attachment =>
         val entry = append(document, attachmentList, messageNamespace, "msg:Attachment")
         text(document, entry, messageNamespace, "msg:Size", required(attachment.fileSize, "attachment size").toString)
-        text(document, entry, messageNamespace, "msg:Type", required(attachment.fileType, "attachment file type"))
+        text(document, entry, messageNamespace, "msg:Type", attachmentMimeType(attachment.fileType))
       }
     }
     text(document, metadata, messageNamespace, "msg:Payload", Base64.getEncoder.encodeToString(createZip(fiscalisXml, attachments)))
@@ -508,6 +515,44 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
       case "MC"               => "FR"
       case country            => country
     }
+
+  private def normalizePhoneNumber(phoneNumber: String): String = {
+    val acceptedInput = """\+?[0-9()\-\s]+""".r
+    val normalized = phoneNumber.replaceAll("[()\\-\\s]", "")
+    val xsdFormat = """\+?[0-9]{1,20}""".r
+
+    if (!acceptedInput.matches(phoneNumber) || !xsdFormat.matches(normalized)) {
+      throw new IllegalStateException("Phone number is not valid for the submission schema")
+    }
+
+    normalized
+  }
+
+  private def bankAccountOwnerType(ownerType: Option[String]): String =
+    required(ownerType, "bank account owner type").trim.toLowerCase match {
+      case "applicant"      => "applicant"
+      case "representative" => "representative"
+      case "thirdparty"     => "representative"
+      case value            => throw new IllegalStateException(s"Unsupported bank account owner type: $value")
+    }
+
+  private val attachmentMimeTypes = Map(
+    "pdf"             -> "application/pdf",
+    "jpg"             -> "image/jpeg",
+    "jpeg"            -> "image/jpeg",
+    "tif"             -> "image/tiff",
+    "tiff"            -> "image/tiff",
+    "zip"             -> "application/zip",
+    "application/pdf" -> "application/pdf",
+    "image/jpeg"      -> "image/jpeg",
+    "image/tiff"      -> "image/tiff",
+    "application/zip" -> "application/zip"
+  )
+
+  private def attachmentMimeType(fileType: Option[String]): String = {
+    val value = required(fileType, "attachment file type").trim.toLowerCase.stripPrefix(".")
+    attachmentMimeTypes.getOrElse(value, throw new IllegalStateException(s"Unsupported attachment file type: $value"))
+  }
 
   private def envelopeApplicationReference(application: SubmissionApplicationDetails): String =
     required(application.applicationNumber, "application number") match {
