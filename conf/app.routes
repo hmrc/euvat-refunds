@@ -35,4 +35,4 @@ DELETE    /:applicationId/delete-upload/:reference                        uk.gov
 
 POST      /:applicationId/upscan-callback                                 uk.gov.hmrc.euvatrefunds.controllers.UpscanCallbackController.callback(applicationId: Long)
 
-GET       /client-list-status                                             uk.gov.hmrc.euvatrefunds.controllers.EuVatCacheController.getClientListDownloadStatus(credentialId: String, serviceName: String, gracePeriod: Int = 14400)
+GET       /client-list-status                                             uk.gov.hmrc.euvatrefunds.controllers.EuVatCacheController.getClientListDownloadStatus

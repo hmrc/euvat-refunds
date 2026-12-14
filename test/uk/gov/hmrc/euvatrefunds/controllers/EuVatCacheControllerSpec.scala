@@ -16,8 +16,8 @@
 
 package uk.gov.hmrc.euvatrefunds.controllers
 
-import org.mockito.Mockito.{verify, when}
-import org.mockito.ArgumentMatchers.{any, eq as eqTo}
+import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.when
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -27,6 +27,7 @@ import play.api.mvc.{AnyContent, BodyParser, Request, Result}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import uk.gov.hmrc.euvatrefunds.actions.{AgentAction, AuthAction}
+import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.models.requests.{AuthenticatedAgentRequest, AuthenticatedRequest}
 import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.euvatrefunds.services.EuVatCacheService
@@ -40,6 +41,10 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
   implicit val hc: HeaderCarrier = HeaderCarrier()
 
   private val service = mock[EuVatCacheService]
+  private val appConfig = mock[AppConfig]
+
+  when(appConfig.serviceName).thenReturn("EUVAT")
+  when(appConfig.gracePeriodSeconds).thenReturn(14400)
 
   // Mock AuthAction so it *invokes the block*
   private val authAction: AuthAction = new AuthAction {
@@ -70,7 +75,7 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
       Future.successful(request.asAgent)
   }
 
-  private val controller = new EuVatCacheController(authAction, service, agentAction, stubControllerComponents())
+  private val controller = new EuVatCacheController(authAction, service, agentAction, appConfig, stubControllerComponents())
 
   private val facts = TraderKnownFactsResponse(
     vatRegNumber = 123456789,
@@ -81,16 +86,8 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
   private def callEndpoint() =
     controller.getTraderKnownFacts()(FakeRequest(GET, "/traders/getTraderKnownFacts"))
 
-  private def callClientListStatusEndpoint(
-    credentialId: String = "cred-123",
-    serviceName: String = "EUVAT",
-    gracePeriod: Int = 14400
-  ): Future[Result] =
-    controller.getClientListDownloadStatus(
-      credentialId,
-      serviceName,
-      gracePeriod
-    )(FakeRequest(GET, "/client-list-status"))
+  private def callClientListStatusEndpoint(): Future[Result] =
+    controller.getClientListDownloadStatus()(FakeRequest(GET, "/client-list-status"))
 
   "EuVatCacheController.getKnownFacts" should {
 
@@ -173,34 +170,6 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
 
       status(result)        shouldBe OK
       contentAsJson(result) shouldBe Json.obj("status" -> "2")
-    }
-
-    "pass the correct parameters to the service" in {
-      val credentialId = "cred-456"
-      val serviceName = "EUVAT"
-      val gracePeriod = 3600
-
-      when(
-        service.getClientListDownloadStatus(
-          any[String],
-          any[String],
-          any[Int]
-        )(any[HeaderCarrier])
-      ).thenReturn(Future.successful(ClientListDownloadStatusResponse("1")))
-
-      val result = callClientListStatusEndpoint(
-        credentialId,
-        serviceName,
-        gracePeriod
-      )
-
-      status(result) shouldBe OK
-
-      verify(service).getClientListDownloadStatus(
-        eqTo(credentialId),
-        eqTo(serviceName),
-        eqTo(gracePeriod)
-      )(any[HeaderCarrier])
     }
 
     "propagate service failures" in {

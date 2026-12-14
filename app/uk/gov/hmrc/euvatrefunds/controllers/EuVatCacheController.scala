@@ -21,6 +21,7 @@ import play.api.Logging
 import play.api.libs.json.Json
 import play.api.mvc.{Action, AnyContent, ControllerComponents}
 import uk.gov.hmrc.euvatrefunds.actions.{AgentAction, AuthAction}
+import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.services.EuVatCacheService
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 
@@ -30,6 +31,7 @@ class EuVatCacheController @Inject() (
   authorise: AuthAction,
   service: EuVatCacheService,
   isAgent: AgentAction,
+  appConfig: AppConfig,
   val cc: ControllerComponents
 )(implicit ec: ExecutionContext)
     extends BackendController(cc)
@@ -42,19 +44,13 @@ class EuVatCacheController @Inject() (
       }
     }
 
-  def getClientListDownloadStatus(
-    credentialId: String,
-    serviceName: String,
-    gracePeriod: Int = 14400
-  ): Action[AnyContent] =
+  def getClientListDownloadStatus: Action[AnyContent] =
     (authorise andThen isAgent).async { implicit request =>
       service
         .getClientListDownloadStatus(
-          credentialId,
-          serviceName,
-          gracePeriod
+          request.credId,
+          appConfig.serviceName,
+          appConfig.gracePeriodSeconds
         )
-        .map { response =>
-          Ok(Json.toJson(response))
-        }
+        .map(response => Ok(Json.toJson(response)))
     }
