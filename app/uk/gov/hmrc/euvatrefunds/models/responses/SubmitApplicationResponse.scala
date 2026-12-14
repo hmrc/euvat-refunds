@@ -20,7 +20,7 @@ import play.api.libs.json.{Json, OFormat}
 
 import java.time.LocalDateTime
 
-case class SubmitApplicationResponse(applicationNumber: String, submissionDateTime: LocalDateTime)
+case class SubmitApplicationResponse(applicationNumber: String, submissionDateTime: LocalDateTime, updateSequenceNumber: Int)
 
 object SubmitApplicationResponse {
   implicit val format: OFormat[SubmitApplicationResponse] = Json.format[SubmitApplicationResponse]

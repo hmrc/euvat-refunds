@@ -156,10 +156,10 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       applicationStatus    = application.applicationStatus.value,
       submitterId          = "na",
       submitterType        = "na",
-      updateSequenceNumber = application.updateSeqNumber
+      updateSequenceNumber = 3
     )
     when(candeService.updateSubmissionSuccess(updateSubmissionSuccessRequest)(hc))
-      .thenReturn(Future.successful(UpdateSubmissionSuccessResponse(application.updateSeqNumber + 1)))
+      .thenReturn(Future.successful(UpdateSubmissionSuccessResponse(4)))
 
     Harness(service, candeService, cacheService, chrisConnector, generator, validator, aesEncryption)
   }
@@ -170,9 +170,12 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
 
       val result = h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
 
-      result shouldBe SubmitApplicationResponse("GB12345", submissionDateTime)
+      result shouldBe SubmitApplicationResponse("GB12345", submissionDateTime, 4)
       verify(h.candeService).getApplicationForSubmission(applicationId)(hc)
       verify(h.candeService).updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc)
+      verify(h.candeService).updateSubmissionSuccess(
+        UpdateSubmissionSuccessRequest(applicationId, "D", "na", "na", 3)
+      )(hc)
       verify(h.generator).generate(
         application,
         applicationVersion,
@@ -223,7 +226,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       ).thenReturn(generated)
 
       h.service.submit(applicationId, "VatRegNo", "123456789").futureValue shouldBe
-        SubmitApplicationResponse("GB12345", submissionDateTime)
+        SubmitApplicationResponse("GB12345", submissionDateTime, 4)
 
       verify(h.aesEncryption).decrypt("encrypted-iban")
       verify(h.aesEncryption).decrypt("encrypted-bic")
@@ -360,7 +363,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       val h = harness(applicantKnownFacts = Some(facts), exemptApplicantVrn = true)
 
       h.service.submit(applicationId, "VatRegNo", "123456789").futureValue shouldBe
-        SubmitApplicationResponse("GB12345", submissionDateTime)
+        SubmitApplicationResponse("GB12345", submissionDateTime, 4)
 
       verify(h.cacheService).retrieveTraderKnownFacts("123456789")(hc)
       verify(h.generator).generate(
@@ -447,7 +450,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         when(h.chrisConnector.submitEnvelope(any(), any())(any())).thenReturn(Future.successful(HttpResponse(status)))
 
         val result = h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
-        result shouldBe SubmitApplicationResponse(application.applicationNumber.value, submissionDateTime)
+        result shouldBe SubmitApplicationResponse(application.applicationNumber.value, submissionDateTime, 4)
       }
     }
 
