@@ -16,55 +16,58 @@
 
 package uk.gov.hmrc.euvatrefunds.services
 
-import org.xml.sax.{SAXException, SAXParseException}
-import org.xml.sax.helpers.DefaultHandler
+import org.xml.sax.SAXException
+import play.api.Configuration
 import play.api.Logging
-import uk.gov.hmrc.euvatrefunds.connectors.ClientExchangeProxyConnector
+import uk.gov.hmrc.euvatrefunds.connectors.{ClientExchangeProxyConnector, EuVatStubsConnector}
 import uk.gov.hmrc.euvatrefunds.models.responses.ProcessWaitTimes
 import uk.gov.hmrc.http.HeaderCarrier
 
-import java.io.StringReader
 import javax.inject.Inject
 import javax.xml.XMLConstants
-import javax.xml.parsers.DocumentBuilderFactory
-import org.xml.sax.InputSource
+import javax.xml.parsers.SAXParserFactory
 import scala.concurrent.{ExecutionContext, Future}
+import scala.xml.{Elem, XML}
 
-class ClientDownloadService @Inject() (connector: ClientExchangeProxyConnector)(implicit ec: ExecutionContext) extends Logging:
+class ClientDownloadService @Inject() (
+  connector: ClientExchangeProxyConnector,
+  euVatStubsConnector: EuVatStubsConnector,
+  configuration: Configuration
+)(implicit ec: ExecutionContext)
+    extends Logging:
+
+  private val clientExchangeStubbed: Boolean = configuration.get[Boolean]("feature-switch.client-exchange-stubbed")
 
   def initiate(credentialId: String, agentId: String)(implicit hc: HeaderCarrier): Future[ProcessWaitTimes] =
-    connector.initiate(credentialId, agentId).map { xml =>
+    clientList(credentialId, agentId).map { xml =>
       parse(xml).getOrElse {
         logger.warn("Client download returned missing or invalid process wait times; using defaults")
         ProcessWaitTimes.default
       }
     }
 
+  private def clientList(credentialId: String, agentId: String)(implicit hc: HeaderCarrier): Future[String] =
+    if clientExchangeStubbed then euVatStubsConnector.getClientList(credentialId, agentId)
+    else connector.initiate(credentialId, agentId)
+
   private def parse(xml: String): Option[ProcessWaitTimes] =
-    val factory = DocumentBuilderFactory.newInstance()
+    val factory = SAXParserFactory.newInstance()
     factory.setNamespaceAware(true)
     factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
     factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-    factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "")
-    factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
-    val builder = factory.newDocumentBuilder()
-    builder.setErrorHandler(new DefaultHandler {
-      override def error(e: SAXParseException): Unit = throw e
-      override def fatalError(e: SAXParseException): Unit = throw e
-    })
+    val parser = factory.newSAXParser()
+    parser.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "")
+    parser.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
 
     try
-      val root = builder.parse(new InputSource(new StringReader(xml))).getDocumentElement
-      val children = root.getChildNodes
-      val intervals = (0 until children.getLength).flatMap { index =>
-        val child = children.item(index)
-        if child.getNodeType == org.w3c.dom.Node.ELEMENT_NODE && child.getLocalName == "BusinessServiceInterval" then Some(child.getTextContent.trim)
-        else None
+      val root = XML.withSAXParser(parser).loadString(xml)
+      val intervals = root.child.collect {
+        case child: Elem if child.label == "BusinessServiceInterval" => child.text.trim
       }.toList
       def positiveInt(value: String): Option[Int] = value.toIntOption.filter(_ > 0)
       for
-        _       <- Option.when(root.getLocalName == "AsynchronousProcessWaitTime")(())
-        browser <- positiveInt(root.getAttribute("browserInterval").trim)
+        _       <- Option.when(root.label == "AsynchronousProcessWaitTime")(())
+        browser <- positiveInt(root.attribute("browserInterval").map(_.text.trim).getOrElse(""))
         parsed = intervals.flatMap(positiveInt)
         _ <- Option.when(intervals.nonEmpty && parsed.size == intervals.size)(())
       yield ProcessWaitTimes(browser, parsed)

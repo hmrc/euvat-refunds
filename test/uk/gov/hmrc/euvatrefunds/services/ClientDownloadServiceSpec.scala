@@ -23,7 +23,7 @@ import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import play.api.Configuration
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
-import uk.gov.hmrc.euvatrefunds.connectors.ClientExchangeProxyConnector
+import uk.gov.hmrc.euvatrefunds.connectors.{ClientExchangeProxyConnector, EuVatStubsConnector}
 import uk.gov.hmrc.euvatrefunds.models.responses.ProcessWaitTimes
 import uk.gov.hmrc.http.test.{HttpClientV2Support, WireMockSupport}
 import uk.gov.hmrc.http.{HeaderCarrier, UpstreamErrorResponse}
@@ -47,15 +47,31 @@ class ClientDownloadServiceSpec
        |microservice.services.client-exchange-proxy.host = "$wireMockHost"
        |microservice.services.client-exchange-proxy.protocol = "http"
        |microservice.services.client-exchange-proxy.port = $wireMockPort
+       |microservice.services.euvat-stubs.host = "$wireMockHost"
+       |microservice.services.euvat-stubs.protocol = "http"
+       |microservice.services.euvat-stubs.port = $wireMockPort
        |""".stripMargin
       )
     )
   )
-  private lazy val service = new ClientDownloadService(new ClientExchangeProxyConnector(config, httpClientV2))
+  private lazy val service = new ClientDownloadService(
+    new ClientExchangeProxyConnector(config, httpClientV2),
+    new EuVatStubsConnector(config, httpClientV2),
+    Configuration(com.typesafe.config.ConfigFactory.parseString("feature-switch.client-exchange-stubbed = false"))
+  )
+  private lazy val stubbedService = new ClientDownloadService(
+    new ClientExchangeProxyConnector(config, httpClientV2),
+    new EuVatStubsConnector(config, httpClientV2),
+    Configuration(com.typesafe.config.ConfigFactory.parseString("feature-switch.client-exchange-stubbed = true"))
+  )
   private val path = "/client-exchange-proxy/EUVAT/credential-123/agent-456/clientlist"
+  private val stubPath = "/euvat-stubs/EUVAT/credential-123/agent-456/clientlist"
 
   private def respond(status: Int, body: String): Unit =
     stubFor(get(urlEqualTo(path)).willReturn(aResponse().withStatus(status).withBody(body)))
+
+  private def respondFromStub(status: Int, body: String): Unit =
+    stubFor(get(urlEqualTo(stubPath)).willReturn(aResponse().withStatus(status).withBody(body)))
 
   "ClientDownloadService.initiate" should {
     "initiate the EUVAT client download and return the intervals in order" in {
@@ -69,6 +85,20 @@ class ClientDownloadServiceSpec
 
       service.initiate("credential-123", "agent-456").futureValue shouldBe ProcessWaitTimes(8000, List(1000, 2000))
       verify(getRequestedFor(urlEqualTo(path)))
+    }
+
+    "use the EUVAT stubs connector when the client-exchange-proxy stub toggle is enabled" in {
+      respondFromStub(
+        200,
+        """<gwe:AsynchronousProcessWaitTime xmlns:gwe="gwe" browserInterval="8000">
+          | <BusinessServiceInterval>1000</BusinessServiceInterval>
+          | <BusinessServiceInterval>2000</BusinessServiceInterval>
+          |</gwe:AsynchronousProcessWaitTime>""".stripMargin
+      )
+
+      stubbedService.initiate("credential-123", "agent-456").futureValue shouldBe ProcessWaitTimes(8000, List(1000, 2000))
+      verify(getRequestedFor(urlEqualTo(stubPath)))
+      verify(0, getRequestedFor(urlEqualTo(path)))
     }
 
     "use defaults for missing or invalid XML or intervals" in {

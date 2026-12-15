@@ -55,7 +55,8 @@ class ClientDownloadIntegrationSpec
         "microservice.services.auth.port" -> upstream.port(),
         "microservice.services.client-exchange-proxy.protocol" -> "http",
         "microservice.services.client-exchange-proxy.host" -> "localhost",
-        "microservice.services.client-exchange-proxy.port" -> upstream.port()
+        "microservice.services.client-exchange-proxy.port" -> upstream.port(),
+        "feature-switch.client-exchange-stubbed" -> false
       )
       .overrides(bind[UploadRepository].toInstance(mock[UploadRepository]))
       .build()
