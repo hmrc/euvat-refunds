@@ -53,4 +53,8 @@ class EuVatCacheController @Inject() (
           appConfig.gracePeriodSeconds
         )
         .map(response => Ok(Json.toJson(response)))
+        .recover { case ex: Exception =>
+          logger.error("Error while retrieving client list download status", ex)
+          InternalServerError("Failed to retrieve client list download status")
+        }
     }

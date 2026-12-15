@@ -172,15 +172,13 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
       contentAsJson(result) shouldBe Json.obj("status" -> "2")
     }
 
-    "propagate service failures" in {
+    "return an internal server error when the service fails" in {
       val exception = new RuntimeException("Service unavailable")
-
       when(service.getClientListDownloadStatus(any[String], any[String], any[Int])(any[HeaderCarrier]))
         .thenReturn(Future.failed(exception))
 
       val result = callClientListStatusEndpoint()
-
-      result.failed.futureValue shouldBe exception
+      status(result) shouldBe INTERNAL_SERVER_ERROR
     }
   }
 }
