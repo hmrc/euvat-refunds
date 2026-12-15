@@ -423,7 +423,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
 
     val header = append(document, root, chrisNamespace, "chris:Header")
     text(document, header, chrisNamespace, "chris:CorrelatingID", correlationId)
-    text(document, header, chrisNamespace, "chris:MessageClass", "VATRefundRequest")
+    text(document, header, chrisNamespace, "chris:MessageClass", "HMRC-EUVAT-REFUND")
     text(document, header, chrisNamespace, "chris:Qualifier", "request")
     text(document, header, chrisNamespace, "chris:TransactionID", correlationId)
     text(document, header, chrisNamespace, "chris:Function", "submit")
