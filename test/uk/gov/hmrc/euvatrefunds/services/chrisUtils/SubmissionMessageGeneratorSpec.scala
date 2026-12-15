@@ -143,6 +143,7 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       generated.fiscalisXml should include("<cm:NameFree>Example Trader</cm:NameFree>")
       generated.fiscalisXml should include("<vr:AddressFree>First line Third line</vr:AddressFree>")
       generated.fiscalisXml should include("<vr:FileType>image/jpeg</vr:FileType>")
+      generated.envelopeXml should include("<chris:MessageClass>HMRC-EUVAT-REFUND</chris:MessageClass>")
       generated.envelopeXml should include("<msg:Type>image/jpeg</msg:Type>")
 
       val payload = "<msg:Payload>([^<]+)</msg:Payload>".r.findFirstMatchIn(generated.envelopeXml).get.group(1)

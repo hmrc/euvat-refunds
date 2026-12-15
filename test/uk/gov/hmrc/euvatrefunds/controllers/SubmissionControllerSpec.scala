@@ -72,13 +72,14 @@ class SubmissionControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
     "accept a GET without a body and return the application number and submission date time" in {
       val submissionDateTime = LocalDateTime.parse("2026-12-02T13:00:00")
       when(service.submit(mockitoEq(123L), mockitoEq("VatRegNo"), mockitoEq("999108"))(any()))
-        .thenReturn(Future.successful(SubmitApplicationResponse("GB12345", submissionDateTime)))
+        .thenReturn(Future.successful(SubmitApplicationResponse("GB12345", submissionDateTime, 4)))
 
       val result = controller.submitRefundApplication(123L)(FakeRequest(GET, "/submit-refund-application/123"))
 
       status(result)                                                   shouldBe OK
       (contentAsJson(result) \ "applicationNumber").as[String]         shouldBe "GB12345"
       (contentAsJson(result) \ "submissionDateTime").as[LocalDateTime] shouldBe submissionDateTime
+      (contentAsJson(result) \ "updateSequenceNumber").as[Int]         shouldBe 4
       verify(service).submit(mockitoEq(123L), mockitoEq("VatRegNo"), mockitoEq("999108"))(any())
     }
 
