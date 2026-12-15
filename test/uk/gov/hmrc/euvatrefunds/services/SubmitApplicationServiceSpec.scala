@@ -171,6 +171,14 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       val result = h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
 
       result shouldBe SubmitApplicationResponse("GB12345", submissionDateTime, 4)
+      val submissionOrder = org.mockito.Mockito.inOrder(h.chrisConnector, h.candeService)
+      submissionOrder.verify(h.chrisConnector).submitEnvelope(generated.envelopeXml, generated.correlationId)(hc)
+      submissionOrder
+        .verify(h.candeService)
+        .updateSubmissionSuccess(
+          UpdateSubmissionSuccessRequest(applicationId, "D", "na", "na", 3)
+        )(hc)
+      submissionOrder.verify(h.candeService).getSubmissionDateTime(applicationId)(hc)
       verify(h.candeService).getApplicationForSubmission(applicationId)(hc)
       verify(h.candeService).updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc)
       verify(h.candeService).updateSubmissionSuccess(

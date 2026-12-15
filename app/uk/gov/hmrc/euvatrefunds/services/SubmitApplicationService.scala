@@ -72,9 +72,9 @@ class SubmitApplicationService @Inject() (
                   )
       _ = schemaValidator.validateFiscalis(generated.fiscalisXml)
       _ = schemaValidator.validateEnvelope(generated.envelopeXml)
-      submissionDate     <- candeService.getSubmissionDateTime(applicationId)
       submissionResponse <- chrisConnector.submitEnvelope(generated.envelopeXml, generated.correlationId)
       updateResponse     <- handleChrisResponse(application, version.updateSequenceNumber, submissionResponse)
+      submissionDate     <- candeService.getSubmissionDateTime(applicationId)
     } yield SubmitApplicationResponse(applicationNumber, LocalDateTime.parse(submissionDate.submissionDate), updateResponse.updateSequenceNumber)
 
   private def getApplication(applicationId: Long)(implicit hc: HeaderCarrier): Future[ApplicationSubmissionData] =
