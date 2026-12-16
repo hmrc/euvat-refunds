@@ -434,7 +434,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     text(document, header, chrisNamespace, "chris:TransactionID", correlationId)
     text(document, header, chrisNamespace, "chris:Function", "submit")
     val sender = append(document, header, chrisNamespace, "chris:Sender")
-    text(document, sender, chrisNamespace, "chris:System", "euvat-refunds")
+    text(document, sender, chrisNamespace, "chris:System", "Portal")
     text(document, sender, chrisNamespace, "chris:CorrelatingID", correlationId)
     text(document, sender, chrisNamespace, "chris:ReceiptDate", dateTime(LocalDateTime.now()))
     val vendor = append(document, sender, chrisNamespace, "chris:VendorDetails")

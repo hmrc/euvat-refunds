@@ -19,8 +19,8 @@ package uk.gov.hmrc.euvatrefunds.models
 import uk.gov.hmrc.auth.core.AffinityGroup
 
 enum SubmissionSubmitter(val xmlValue: String):
-  case Agent     extends SubmissionSubmitter("Agent")
-  case Company   extends SubmissionSubmitter("Company")
+  case Agent      extends SubmissionSubmitter("Agent")
+  case Company    extends SubmissionSubmitter("Company")
   case Individual extends SubmissionSubmitter("Individual")
 
 object SubmissionSubmitter:
