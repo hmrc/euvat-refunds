@@ -27,6 +27,7 @@ import play.api.mvc.{AnyContent, BodyParser, Request, Result}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
 import uk.gov.hmrc.euvatrefunds.models.responses.SubmitApplicationResponse
 import uk.gov.hmrc.euvatrefunds.services.SubmitApplicationService
@@ -55,7 +56,8 @@ class SubmissionControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
           credId          = "cred-123",
           sessionId       = SessionId("session-123"),
           identifierName  = "VatRegNo",
-          identifierValue = "999108"
+          identifierValue = "999108",
+          submitter       = SubmissionSubmitter.Individual
         )
       )
   }
@@ -70,7 +72,7 @@ class SubmissionControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
   "SubmissionController.submitRefundApplication" should {
     "accept a GET without a body and return the application number and submission date time" in {
       val submissionDateTime = LocalDateTime.parse("2026-12-02T13:00:00")
-      when(service.submit(mockitoEq(123L), mockitoEq("VatRegNo"), mockitoEq("999108"))(any()))
+      when(service.submit(mockitoEq(123L), mockitoEq("VatRegNo"), mockitoEq("999108"), mockitoEq(SubmissionSubmitter.Individual))(any()))
         .thenReturn(Future.successful(SubmitApplicationResponse("GB12345", submissionDateTime, 4)))
 
       val result = controller.submitRefundApplication(123L)(FakeRequest(GET, "/submit-refund-application/123"))
@@ -79,11 +81,11 @@ class SubmissionControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
       (contentAsJson(result) \ "applicationNumber").as[String]         shouldBe "GB12345"
       (contentAsJson(result) \ "submissionDateTime").as[LocalDateTime] shouldBe submissionDateTime
       (contentAsJson(result) \ "updateSequenceNumber").as[Int]         shouldBe 4
-      verify(service).submit(mockitoEq(123L), mockitoEq("VatRegNo"), mockitoEq("999108"))(any())
+      verify(service).submit(mockitoEq(123L), mockitoEq("VatRegNo"), mockitoEq("999108"), mockitoEq(SubmissionSubmitter.Individual))(any())
     }
 
     "return HTTP 500 when submission processing fails" in {
-      when(service.submit(mockitoEq(123L), mockitoEq("VatRegNo"), mockitoEq("999108"))(any()))
+      when(service.submit(mockitoEq(123L), mockitoEq("VatRegNo"), mockitoEq("999108"), mockitoEq(SubmissionSubmitter.Individual))(any()))
         .thenReturn(Future.failed(new IllegalStateException("XSD validation failed")))
 
       val result = controller.submitRefundApplication(123L)(FakeRequest(GET, "/submit-refund-application/123"))

@@ -27,6 +27,7 @@ import play.api.mvc.{AnyContent, BodyParser, Request, Result}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
 import uk.gov.hmrc.euvatrefunds.models.responses.TraderKnownFactsResponse
 import uk.gov.hmrc.euvatrefunds.services.EuVatCacheService
@@ -55,7 +56,8 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         credId          = "cred-123",
         sessionId       = SessionId("session-123"),
         identifierName  = "VatRegNo",
-        identifierValue = "999108"
+        identifierValue = "999108",
+        submitter       = SubmissionSubmitter.Company
       )
       block(fakeAuthReq)
     }

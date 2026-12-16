@@ -20,6 +20,7 @@ import com.google.inject.Inject
 import play.api.Logging
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.connectors.ChrisConnector
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.requests.{UpdateApplicationVersionRequest, UpdateSubmissionSuccessRequest}
 import uk.gov.hmrc.euvatrefunds.models.responses.*
 import uk.gov.hmrc.euvatrefunds.services.chrisUtils.{SchemaValidator, SubmissionMessageGenerator}
@@ -50,7 +51,8 @@ class SubmitApplicationService @Inject() (
   def submit(
     applicationId: Long,
     identifierName: String,
-    identifierValue: String
+    identifierValue: String,
+    submitter: SubmissionSubmitter
   )(implicit hc: HeaderCarrier): Future[SubmitApplicationResponse] =
     for {
       submissionData <- getApplication(applicationId)
@@ -68,7 +70,8 @@ class SubmitApplicationService @Inject() (
                     submissionData.imports,
                     submissionData.purchases,
                     submissionData.attachments,
-                    if (appConfig.exemptVatRegistrationNumbers.contains(applicantVrn)) "GB" else "XI"
+                    if (appConfig.exemptVatRegistrationNumbers.contains(applicantVrn)) "GB" else "XI",
+                    submitter
                   )
       _ =
         if (appConfig.validateSubmissionXml) {

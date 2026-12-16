@@ -37,7 +37,7 @@ class SubmissionController @Inject() (
   def submitRefundApplication(applicationId: Long): Action[AnyContent] =
     authorise.async { implicit request =>
       service
-        .submit(applicationId, request.identifierName, request.identifierValue)
+        .submit(applicationId, request.identifierName, request.identifierValue, request.submitter)
         .map(response => Ok(Json.toJson(response)))
         .recover { case ex: Exception =>
           logger.error(s"Failed to submit VAT refund application $applicationId", ex)

@@ -22,6 +22,7 @@ import play.api.mvc.Results.Unauthorized
 import uk.gov.hmrc.auth.core.retrieve.v2.Retrievals
 import uk.gov.hmrc.auth.core.retrieve.~
 import uk.gov.hmrc.auth.core.*
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
 import uk.gov.hmrc.http.{HeaderCarrier, SessionId, UnauthorizedException}
 import uk.gov.hmrc.play.http.HeaderCarrierConverter
@@ -87,7 +88,16 @@ class DefaultAuthAction @Inject() (
         case Some(affinityGroup) ~ Some(credentials) ~ enrolments =>
           val (isValid, idKey, idValue) = usingSupportedAffinityAndEnrolments(affinityGroup, enrolments)
 
-          block(AuthenticatedRequest(request, credentials.providerId, sessionId, idKey, idValue))
+          block(
+            AuthenticatedRequest(
+              request,
+              credentials.providerId,
+              sessionId,
+              idKey,
+              idValue,
+              SubmissionSubmitter.fromAffinityGroup(affinityGroup)
+            )
+          )
         case _ =>
           throw new UnauthorizedException("Unable to retrieve required auth values")
       }

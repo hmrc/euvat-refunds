@@ -19,6 +19,7 @@ package uk.gov.hmrc.euvatrefunds
 import play.api.mvc.{AnyContent, BodyParser, Request, Result}
 import play.api.test.Helpers.stubControllerComponents
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
 import uk.gov.hmrc.http.SessionId
 
@@ -38,7 +39,8 @@ object TestUtils {
           credId          = "cred-123",
           sessionId       = SessionId("session-123"),
           identifierName  = "VatRegNo",
-          identifierValue = "999108"
+          identifierValue = "999108",
+          submitter       = SubmissionSubmitter.Company
         )
         block(fakeAuthReq)
       }

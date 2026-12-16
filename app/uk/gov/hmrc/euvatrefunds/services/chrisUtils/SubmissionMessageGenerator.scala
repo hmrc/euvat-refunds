@@ -17,6 +17,7 @@
 package uk.gov.hmrc.euvatrefunds.services.chrisUtils
 
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.responses.*
 
 import java.io.{ByteArrayOutputStream, StringWriter}
@@ -52,7 +53,8 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     imports: Seq[SubmissionImportationDetails],
     purchases: Seq[SubmissionPurchaseDetails],
     attachments: Seq[SubmissionAttachmentDetails],
-    originatingCountry: String
+    originatingCountry: String,
+    submitter: SubmissionSubmitter
   ): GeneratedSubmission = {
     val messageId = adjustMessageId(required(application.messageId, "application message ID"))
     val adjustedApplication = application.copy(
@@ -70,7 +72,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
       originatingCountry,
       messageId
     )
-    val envelopeXml = createEnvelope(adjustedApplication, attachments, fiscalisXml, messageId, correlationId)
+    val envelopeXml = createEnvelope(adjustedApplication, attachments, fiscalisXml, messageId, correlationId, submitter)
     GeneratedSubmission(fiscalisXml, envelopeXml, correlationId)
   }
 
@@ -415,7 +417,8 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     attachments: Seq[SubmissionAttachmentDetails],
     fiscalisXml: String,
     messageId: String,
-    correlationId: String
+    correlationId: String,
+    submitter: SubmissionSubmitter
   ): String = {
     val document = newDocument()
     val root = document.createElementNS(chrisNamespace, "chris:ChRISEnvelope")
@@ -446,7 +449,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     text(document, metadata, messageNamespace, "msg:RefundPeriodEnd", date(required(application.periodEndDate, "refund period end date")))
     text(document, metadata, messageNamespace, "msg:MessageID", messageId)
     application.correlationId.filter(_.trim.nonEmpty).foreach(id => text(document, metadata, messageNamespace, "msg:CorrelationId", id))
-    text(document, metadata, messageNamespace, "msg:Submitter", if (application.representativeId.isDefined) "Agent" else "Company")
+    text(document, metadata, messageNamespace, "msg:Submitter", submitter.xmlValue)
     val vatDetails = append(document, metadata, messageNamespace, "msg:VATRegistrationDetails")
     text(document,
          vatDetails,

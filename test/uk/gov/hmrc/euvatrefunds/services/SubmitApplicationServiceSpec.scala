@@ -29,6 +29,7 @@ import org.scalatestplus.mockito.MockitoSugar
 import play.api.Configuration
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.connectors.ChrisConnector
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.requests.{UpdateApplicationVersionRequest, UpdateSubmissionSuccessRequest}
 import uk.gov.hmrc.euvatrefunds.models.responses.*
 import uk.gov.hmrc.euvatrefunds.services.chrisUtils.{GeneratedSubmission, SchemaValidator, SubmissionMessageGenerator}
@@ -147,7 +148,8 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         imports,
         purchases,
         attachments,
-        originatingCountry
+        originatingCountry,
+        SubmissionSubmitter.Company
       )
     ).thenReturn(generated)
     when(chrisConnector.submitEnvelope(generated.envelopeXml, generated.correlationId)(hc))
@@ -166,11 +168,19 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     Harness(service, candeService, cacheService, chrisConnector, generator, validator, aesEncryption)
   }
 
+  private def submit(
+    h: Harness,
+    identifierName: String = "VatRegNo",
+    identifierValue: String = "123456789",
+    submitter: SubmissionSubmitter = SubmissionSubmitter.Company
+  ) =
+    h.service.submit(applicationId, identifierName, identifierValue, submitter)
+
   "SubmitApplicationService.submit" should {
     "use the submission aggregate for generation, validate both XML documents, and return success" in {
       val h = harness()
 
-      val result = h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
+      val result = submit(h).futureValue
 
       result shouldBe SubmitApplicationResponse("GB12345", submissionDateTime, 4)
       val submissionOrder = org.mockito.Mockito.inOrder(h.chrisConnector, h.candeService)
@@ -194,7 +204,8 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         imports,
         purchases,
         attachments,
-        "XI"
+        "XI",
+        SubmissionSubmitter.Company
       )
       verify(h.validator, never()).validateFiscalis(any[String])
       verify(h.validator, never()).validateEnvelope(any[String])
@@ -205,10 +216,41 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     "validate both XML documents when submission XML validation is enabled" in {
       val h = harness(validateSubmissionXml = true)
 
-      h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
+      submit(h).futureValue
 
       verify(h.validator).validateFiscalis(generated.fiscalisXml)
       verify(h.validator).validateEnvelope(generated.envelopeXml)
+    }
+
+    "pass the authenticated Individual submitter through to XML generation" in {
+      val h = harness()
+      when(
+        h.generator.generate(
+          application,
+          applicationVersion,
+          None,
+          None,
+          imports,
+          purchases,
+          attachments,
+          "XI",
+          SubmissionSubmitter.Individual
+        )
+      ).thenReturn(generated)
+
+      submit(h, submitter = SubmissionSubmitter.Individual).futureValue
+
+      verify(h.generator).generate(
+        application,
+        applicationVersion,
+        None,
+        None,
+        imports,
+        purchases,
+        attachments,
+        "XI",
+        SubmissionSubmitter.Individual
+      )
     }
 
     "decrypt encrypted bank details before generating the submission XML" in {
@@ -240,11 +282,12 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
           imports,
           purchases,
           attachments,
-          "XI"
+          "XI",
+          SubmissionSubmitter.Company
         )
       ).thenReturn(generated)
 
-      h.service.submit(applicationId, "VatRegNo", "123456789").futureValue shouldBe
+      submit(h).futureValue shouldBe
         SubmitApplicationResponse("GB12345", submissionDateTime, 4)
 
       verify(h.aesEncryption).decrypt("encrypted-iban")
@@ -258,7 +301,8 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         imports,
         purchases,
         attachments,
-        "XI"
+        "XI",
+        SubmissionSubmitter.Company
       )
     }
 
@@ -274,7 +318,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         .thenReturn(Future.successful(submissionResponse.copy(applicationDetails = List(encryptedApplication))))
       when(h.aesEncryption.decrypt("invalid-ciphertext")).thenThrow(decryptionFailure)
 
-      h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue shouldBe decryptionFailure
+      submit(h).failed.futureValue shouldBe decryptionFailure
 
       verify(h.candeService, never()).updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc)
       verify(h.generator, never()).generate(
@@ -285,7 +329,8 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         any[List[SubmissionImportationDetails]],
         any[List[SubmissionPurchaseDetails]],
         any[List[SubmissionAttachmentDetails]],
-        any[String]
+        any[String],
+        any[SubmissionSubmitter]
       )
     }
 
@@ -296,7 +341,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       when(h.candeService.getApplicationForSubmission(applicationId)(hc))
         .thenReturn(Future.successful(submissionResponse.copy(applicationDetails = List(applicationWithUnsupportedStatus))))
 
-      val failure = h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue
+      val failure = submit(h).failed.futureValue
 
       failure            shouldBe a[IllegalStateException]
       failure.getMessage shouldBe "Unsupported bank-details encryption status: X"
@@ -309,7 +354,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       when(h.candeService.getApplicationForSubmission(applicationId)(hc))
         .thenReturn(Future.failed(retrievalFailure))
 
-      h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue shouldBe retrievalFailure
+      submit(h).failed.futureValue shouldBe retrievalFailure
       verify(h.candeService, never()).updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc)
       verify(h.candeService, never()).getSubmissionDateTime(applicationId)(hc)
     }
@@ -319,7 +364,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       val response = submissionResponse.copy(applicationDetails = List(application.copy(applicationId = applicationId + 1)))
       when(h.candeService.getApplicationForSubmission(applicationId)(hc)).thenReturn(Future.successful(response))
 
-      val failure = h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue
+      val failure = submit(h).failed.futureValue
 
       failure            shouldBe a[IllegalStateException]
       failure.getMessage shouldBe s"Application not found: $applicationId"
@@ -338,7 +383,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         val response = submissionResponse.copy(applicationDetails = List(invalidApplication))
         when(h.candeService.getApplicationForSubmission(applicationId)(hc)).thenReturn(Future.successful(response))
 
-        val failure = h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue
+        val failure = submit(h).failed.futureValue
 
         failure            shouldBe a[IllegalStateException]
         failure.getMessage shouldBe expectedMessage
@@ -353,7 +398,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       ).foreach { case (identifierName, identifierValue) =>
         val h = harness()
 
-        val failure = h.service.submit(applicationId, identifierName, identifierValue).failed.futureValue
+        val failure = submit(h, identifierName, identifierValue).failed.futureValue
 
         failure.getMessage shouldBe
           "Known-facts lookup for an applicant VRN other than the authenticated VRN is not supported by rds-datacache-proxy"
@@ -368,7 +413,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       val response = submissionResponse.copy(applicationDetails = List(applicationWithAgent))
       when(h.candeService.getApplicationForSubmission(applicationId)(hc)).thenReturn(Future.successful(response))
 
-      val failure = h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue
+      val failure = submit(h).failed.futureValue
 
       failure.getMessage shouldBe
         "Known-facts lookup for the agent VRN is not supported by rds-datacache-proxy for this authenticated applicant"
@@ -381,7 +426,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       val facts = TraderKnownFactsResponse(123456789, traderName = Some("Applicant"))
       val h = harness(applicantKnownFacts = Some(facts), exemptApplicantVrn = true)
 
-      h.service.submit(applicationId, "VatRegNo", "123456789").futureValue shouldBe
+      submit(h).futureValue shouldBe
         SubmitApplicationResponse("GB12345", submissionDateTime, 4)
 
       verify(h.cacheService).retrieveTraderKnownFacts("123456789")(hc)
@@ -393,7 +438,8 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         imports,
         purchases,
         attachments,
-        "GB"
+        "GB",
+        SubmissionSubmitter.Company
       )
     }
 
@@ -410,10 +456,11 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
           imports,
           purchases,
           attachments,
-          "XI"
+          "XI",
+          SubmissionSubmitter.Company
         )
 
-      h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue shouldBe generationFailure
+      submit(h).failed.futureValue shouldBe generationFailure
       verify(h.candeService, never()).getSubmissionDateTime(applicationId)(hc)
     }
 
@@ -422,7 +469,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       val validationFailure = new IllegalStateException("Invalid Fiscalis XML")
       doThrow(validationFailure).when(h.validator).validateFiscalis(generated.fiscalisXml)
 
-      h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue shouldBe validationFailure
+      submit(h).failed.futureValue shouldBe validationFailure
       verify(h.validator, never()).validateEnvelope(any[String])
       verify(h.candeService, never()).getSubmissionDateTime(applicationId)(hc)
     }
@@ -432,7 +479,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       val validationFailure = new IllegalStateException("Invalid envelope XML")
       doThrow(validationFailure).when(h.validator).validateEnvelope(generated.envelopeXml)
 
-      h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue shouldBe validationFailure
+      submit(h).failed.futureValue shouldBe validationFailure
       verify(h.candeService, never()).getSubmissionDateTime(applicationId)(hc)
     }
 
@@ -442,7 +489,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       when(h.candeService.updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc))
         .thenReturn(Future.failed(updateFailure))
 
-      h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue shouldBe updateFailure
+      submit(h).failed.futureValue shouldBe updateFailure
       verify(h.generator, never()).generate(
         any[SubmissionApplicationDetails],
         any[LocalDateTime],
@@ -451,7 +498,8 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         any[List[SubmissionImportationDetails]],
         any[List[SubmissionPurchaseDetails]],
         any[List[SubmissionAttachmentDetails]],
-        any[String]
+        any[String],
+        any[SubmissionSubmitter]
       )
     }
 
@@ -460,7 +508,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       val dateFailure = new IllegalStateException("Submission date retrieval failed")
       when(h.candeService.getSubmissionDateTime(applicationId)(hc)).thenReturn(Future.failed(dateFailure))
 
-      h.service.submit(applicationId, "VatRegNo", "123456789").failed.futureValue shouldBe dateFailure
+      submit(h).failed.futureValue shouldBe dateFailure
     }
 
     "succeed when ChRIS submission returns status >= 200 and <= 207" in {
@@ -468,7 +516,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         val h = harness()
         when(h.chrisConnector.submitEnvelope(any(), any())(any())).thenReturn(Future.successful(HttpResponse(status)))
 
-        val result = h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
+        val result = submit(h).futureValue
         result shouldBe SubmitApplicationResponse(application.applicationNumber.value, submissionDateTime, 4)
       }
     }
@@ -478,7 +526,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         val h = harness()
         when(h.chrisConnector.submitEnvelope(any(), any())(any())).thenReturn(Future.successful(HttpResponse(status)))
 
-        val result = the[Exception] thrownBy h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
+        val result = the[Exception] thrownBy submit(h).futureValue
         result.getMessage should include(s"ChRIS submission failed for applicationId: $applicationId")
       }
     }
@@ -488,7 +536,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         val h = harness()
         when(h.chrisConnector.submitEnvelope(any(), any())(any())).thenReturn(Future.successful(HttpResponse(status)))
 
-        val result = the[Exception] thrownBy h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
+        val result = the[Exception] thrownBy submit(h).futureValue
         result.getMessage should include(s"ChRIS submission failed for applicationId: $applicationId")
       }
     }
@@ -499,7 +547,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       val error = new RuntimeException(errorMessage)
       when(h.chrisConnector.submitEnvelope(any(), any())(any())).thenReturn(Future.failed(error))
 
-      val result = the[Exception] thrownBy h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
+      val result = the[Exception] thrownBy submit(h).futureValue
       result.getMessage should include(errorMessage)
     }
 
@@ -509,7 +557,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       val error = new RuntimeException(errorMessage)
       when(h.candeService.updateSubmissionSuccess(any())(any())).thenReturn(Future.failed(error))
 
-      val result = the[Exception] thrownBy h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
+      val result = the[Exception] thrownBy submit(h).futureValue
       result.getMessage should include(errorMessage)
     }
   }

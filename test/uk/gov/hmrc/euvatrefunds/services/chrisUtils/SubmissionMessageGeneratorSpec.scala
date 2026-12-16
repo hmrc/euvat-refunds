@@ -23,6 +23,7 @@ import play.api.Configuration
 import play.api.Environment
 import play.api.Mode
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.responses.{SubmissionApplicationDetails, SubmissionAttachmentDetails, SubmissionImportationDetails, SubmissionPurchaseDetails, TraderKnownFactsResponse}
 
 import java.io.{ByteArrayInputStream, File}
@@ -103,7 +104,8 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
     importDetails: Seq[SubmissionImportationDetails] = Seq.empty,
     purchaseDetails: Seq[SubmissionPurchaseDetails] = Seq.empty,
     attachmentDetails: Seq[SubmissionAttachmentDetails] = Seq.empty,
-    originatingCountry: String = "XI"
+    originatingCountry: String = "XI",
+    submitter: SubmissionSubmitter = SubmissionSubmitter.Company
   ): GeneratedSubmission =
     generator.generate(
       applicationDetails,
@@ -113,7 +115,8 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       importDetails,
       purchaseDetails,
       attachmentDetails,
-      originatingCountry
+      originatingCountry,
+      submitter
     )
 
   "SubmissionMessageGenerator" should {
@@ -136,7 +139,8 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         Seq.empty,
         Seq.empty,
         Seq(attachment),
-        "XI"
+        "XI",
+        SubmissionSubmitter.Company
       )
 
       validator.validateFiscalis(generated.fiscalisXml)
@@ -205,7 +209,8 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         Seq.empty,
         Seq.empty,
         Seq.empty,
-        "XI"
+        "XI",
+        SubmissionSubmitter.Company
       )
 
       validator.validateFiscalis(generated.fiscalisXml)
@@ -223,7 +228,8 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         Seq.empty,
         Seq.empty,
         Seq.empty,
-        "XI"
+        "XI",
+        SubmissionSubmitter.Company
       )
 
       intercept[SAXException](validator.validateFiscalis(generated.fiscalisXml))
@@ -322,7 +328,8 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       val generated = generateSubmission(
         applicationDetails = applicationWithRepresentative,
         agentFacts         = Some(representativeFacts),
-        originatingCountry = "DE"
+        originatingCountry = "DE",
+        submitter          = SubmissionSubmitter.Agent
       )
 
       validator.validateFiscalis(generated.fiscalisXml)
@@ -348,6 +355,19 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         validator.validateFiscalis(aliased.fiscalisXml)
         aliased.fiscalisXml should include(s"<msg:DestinationCountries>$expected</msg:DestinationCountries>")
         aliased.fiscalisXml should include(s"<vr:RefundingCountryCode>$expected</vr:RefundingCountryCode>")
+      }
+    }
+
+    "serialize the authenticated submitter type" in {
+      Seq(
+        SubmissionSubmitter.Agent      -> "Agent",
+        SubmissionSubmitter.Company    -> "Company",
+        SubmissionSubmitter.Individual -> "Individual"
+      ).foreach { case (submitter, xmlValue) =>
+        val generated = generateSubmission(submitter = submitter)
+
+        validator.validateEnvelope(generated.envelopeXml)
+        generated.envelopeXml should include(s"<msg:Submitter>$xmlValue</msg:Submitter>")
       }
     }
 
@@ -410,7 +430,8 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
             Seq.empty,
             Seq.empty,
             Seq.empty,
-            "XI"
+            "XI",
+            SubmissionSubmitter.Company
           )
         }
       }
