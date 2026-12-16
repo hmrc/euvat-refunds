@@ -54,10 +54,13 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     attachments: Seq[SubmissionAttachmentDetails],
     originatingCountry: String
   ): GeneratedSubmission = {
-    val messageId = required(application.messageId, "application message ID")
+    val messageId = adjustMessageId(required(application.messageId, "application message ID"))
+    val adjustedApplication = application.copy(
+      correlationId = application.correlationId.filter(_.trim.nonEmpty).map(adjustMessageId)
+    )
     val correlationId = UUID.randomUUID().toString.replace("-", "").toUpperCase
     val fiscalisXml = createFiscalisMessage(
-      application,
+      adjustedApplication,
       applicationVersion,
       applicantKnownFacts,
       agentKnownFacts,
@@ -67,7 +70,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
       originatingCountry,
       messageId
     )
-    val envelopeXml = createEnvelope(application, attachments, fiscalisXml, messageId, correlationId)
+    val envelopeXml = createEnvelope(adjustedApplication, attachments, fiscalisXml, messageId, correlationId)
     GeneratedSubmission(fiscalisXml, envelopeXml, correlationId)
   }
 
@@ -567,6 +570,12 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
         case _              => true
       }
       .getOrElse(throw new IllegalStateException(s"Missing required $description"))
+
+  private def adjustMessageId(id: String): String = {
+    val adjusted = id.replace("XI", "GB")
+    if (!appConfig.chrisFixedLengthIds) adjusted
+    else adjusted.take(44).padTo(44, '_')
+  }
 
   private def date(value: LocalDateTime): String = dateFormatter.format(value.toLocalDate)
 

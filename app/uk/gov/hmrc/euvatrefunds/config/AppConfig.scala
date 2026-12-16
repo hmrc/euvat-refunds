@@ -47,4 +47,5 @@ class AppConfig @Inject() (config: Configuration):
   lazy val chrisVendorName: String = config.get[String]("chris.vendor.name")
   lazy val chrisVendorProduct: String = config.get[String]("chris.vendor.product")
   lazy val chrisVendorVersion: String = config.get[String]("chris.vendor.version")
+  lazy val chrisFixedLengthIds: Boolean = config.getOptional[Boolean]("microservice.services.chris.fixedLengthIds").getOrElse(true)
   lazy val exemptVatRegistrationNumbers: Set[String] = config.get[Seq[String]]("chris.exemptVatRegistrationNumbers").toSet

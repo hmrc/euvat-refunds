@@ -44,6 +44,7 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         |euvat.submission.schemas.fiscalis = "conf/xsds/vatrefund_v1.xsd"
         |euvat.submission.schemas.envelope = "conf/xsds/ChRISEnvelope-v2-1.xsd"
         |euvat.submission.schemas.envelopePayload = "conf/xsds/VATRefundRequest.xsd"
+        |microservice.services.chris.fixedLengthIds = true
         |""".stripMargin
     )
   )
@@ -175,6 +176,24 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       validator.validateEnvelope(generated.envelopeXml)
       generated.envelopeXml should include("<msg:ApplicationReference>GB0000000000865661</msg:ApplicationReference>")
       generated.fiscalisXml should include(s"<vr:ReferenceNumber>$applicationNumber</vr:ReferenceNumber>")
+    }
+
+    "adjust message and correlation IDs for Fiscalis and envelope XML" in {
+      val adjustedMessageId = "GB" + ("A" * 42)
+      val adjustedCorrelationId = "GB123" + ("_" * 39)
+      val generated = generateSubmission(
+        applicationDetails = application.copy(
+          messageId     = Some("XI" + ("A" * 50)),
+          correlationId = Some("XI123")
+        )
+      )
+
+      validator.validateFiscalis(generated.fiscalisXml)
+      validator.validateEnvelope(generated.envelopeXml)
+      generated.fiscalisXml should include(s"<msg:MessageId>$adjustedMessageId</msg:MessageId>")
+      generated.fiscalisXml should include(s"<msg:CorrelationId>$adjustedCorrelationId</msg:CorrelationId>")
+      generated.envelopeXml should include(s"<msg:MessageID>$adjustedMessageId</msg:MessageID>")
+      generated.envelopeXml should include(s"<msg:CorrelationId>$adjustedCorrelationId</msg:CorrelationId>")
     }
 
     "serialize absent known facts as empty name and address values" in {
