@@ -21,7 +21,7 @@ import play.api.Logging
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.connectors.ChrisConnector
 import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
-import uk.gov.hmrc.euvatrefunds.models.requests.{UpdateApplicationVersionRequest, UpdateSubmissionSuccessRequest}
+import uk.gov.hmrc.euvatrefunds.models.requests.{UpdateApplicationDetailsRequest, UpdateApplicationVersionRequest, UpdateSubmissionSuccessRequest}
 import uk.gov.hmrc.euvatrefunds.models.responses.*
 import uk.gov.hmrc.euvatrefunds.services.chrisUtils.{SchemaValidator, SubmissionMessageGenerator}
 import uk.gov.hmrc.euvatrefunds.services.encryption.AesEncryption
@@ -42,6 +42,7 @@ class SubmitApplicationService @Inject() (
     extends Logging {
 
   private case class ApplicationSubmissionData(
+    originalApplication: SubmissionApplicationDetails,
     application: SubmissionApplicationDetails,
     imports: List[SubmissionImportationDetails],
     purchases: List[SubmissionPurchaseDetails],
@@ -57,11 +58,12 @@ class SubmitApplicationService @Inject() (
     for {
       submissionData <- getApplication(applicationId)
       application = submissionData.application
-      applicationNumber   <- required(application.applicationNumber, "application number")
-      applicantVrn        <- required(application.applicantVatRegNumber, "applicant VAT registration number")
-      applicantKnownFacts <- retrieveApplicantFacts(identifierName, identifierValue, applicantVrn)
-      agentKnownFacts     <- retrieveAgentFacts(application, identifierName, identifierValue)
-      version             <- candeService.updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, application.updateSeqNumber))
+      updateDetailsRequest <- createUpdateApplicationDetailsRequest(submissionData.originalApplication)
+      applicationNumber    <- required(application.applicationNumber, "application number")
+      applicantVrn         <- required(application.applicantVatRegNumber, "applicant VAT registration number")
+      applicantKnownFacts  <- retrieveApplicantFacts(identifierName, identifierValue, applicantVrn)
+      agentKnownFacts      <- retrieveAgentFacts(application, identifierName, identifierValue)
+      version              <- candeService.updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, application.updateSeqNumber))
       generated = messageGenerator.generate(
                     application,
                     version.applicationVersion,
@@ -80,8 +82,17 @@ class SubmitApplicationService @Inject() (
         }
       submissionResponse <- chrisConnector.submitEnvelope(generated.envelopeXml, generated.correlationId)
       updateResponse     <- handleChrisResponse(application, version.updateSequenceNumber, submissionResponse)
-      submissionDate     <- candeService.getSubmissionDateTime(applicationId)
-    } yield SubmitApplicationResponse(applicationNumber, LocalDateTime.parse(submissionDate.submissionDate), updateResponse.updateSequenceNumber)
+      encryptionStatusResponse <- candeService.updateEncryptionStatus(
+                                    updateDetailsRequest.copy(updateSequenceNumber = updateResponse.updateSequenceNumber),
+                                    application.ibanCode,
+                                    application.bicCode
+                                  )
+      submissionDate <- candeService.getSubmissionDateTime(applicationId)
+    } yield SubmitApplicationResponse(
+      applicationNumber,
+      LocalDateTime.parse(submissionDate.submissionDate),
+      encryptionStatusResponse.updateSequenceNumber
+    )
 
   private def getApplication(applicationId: Long)(implicit hc: HeaderCarrier): Future[ApplicationSubmissionData] =
     candeService.getApplicationForSubmission(applicationId).flatMap { response =>
@@ -89,15 +100,48 @@ class SubmitApplicationService @Inject() (
         case Some(application) =>
           Future.successful(
             ApplicationSubmissionData(
-              application = decryptBankDetails(application),
-              imports     = response.importationDetails,
-              purchases   = response.purchaseDetails,
-              attachments = response.attachmentDetails
+              originalApplication = application,
+              application         = decryptBankDetails(application),
+              imports             = response.importationDetails,
+              purchases           = response.purchaseDetails,
+              attachments         = response.attachmentDetails
             )
           )
         case None => Future.failed(new IllegalStateException(s"Application not found: $applicationId"))
       }
     }
+
+  private def createUpdateApplicationDetailsRequest(
+    application: SubmissionApplicationDetails
+  ): Future[UpdateApplicationDetailsRequest] =
+    for {
+      applicationLanguage <- required(application.applicationLanguage, "application language")
+      refundingCountry    <- required(application.refundingCountryCode, "refunding country")
+      periodStartDate     <- required(application.periodStartDate, "refund period start date")
+      periodEndDate       <- required(application.periodEndDate, "refund period end date")
+      applicantEmail      <- required(application.applicantEmailAddress, "applicant email address")
+    } yield UpdateApplicationDetailsRequest(
+      applicationId              = application.applicationId,
+      applicationLanguage        = applicationLanguage,
+      refundingCountry           = refundingCountry,
+      periodStartDate            = periodStartDate,
+      periodEndDate              = periodEndDate,
+      applicantEmailAddress      = applicantEmail,
+      applicantPhoneNumber       = application.applicantTelephoneNumber,
+      representativeCountry      = application.representativeCountry,
+      representativeEmailAddress = application.representativeEmailAddress,
+      representativePhoneNumber  = application.representativeTelephoneNum,
+      bankAccountOwnerName       = application.bankAccountOwnerName,
+      bankAccountOwnerType       = application.bankAccountOwnerType,
+      ibanCode                   = application.ibanCode,
+      bicCode                    = application.bicCode,
+      bankAccountCurrencyCode    = application.bankAccountCurrencyCode,
+      businessActivityCode2      = application.businessActivityCode2,
+      businessActivityCode3      = application.businessActivityCode3,
+      cipherText                 = application.cipherText,
+      encryptionStatus           = application.encryptionStatus,
+      updateSequenceNumber       = application.updateSeqNumber
+    )
 
   private def decryptBankDetails(application: SubmissionApplicationDetails): SubmissionApplicationDetails =
     application.encryptionStatus match {

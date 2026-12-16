@@ -30,7 +30,7 @@ import play.api.Configuration
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.connectors.ChrisConnector
 import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
-import uk.gov.hmrc.euvatrefunds.models.requests.{UpdateApplicationVersionRequest, UpdateSubmissionSuccessRequest}
+import uk.gov.hmrc.euvatrefunds.models.requests.{UpdateApplicationDetailsRequest, UpdateApplicationVersionRequest, UpdateSubmissionSuccessRequest}
 import uk.gov.hmrc.euvatrefunds.models.responses.*
 import uk.gov.hmrc.euvatrefunds.services.chrisUtils.{GeneratedSubmission, SchemaValidator, SubmissionMessageGenerator}
 import uk.gov.hmrc.euvatrefunds.services.encryption.AesEncryption
@@ -50,17 +50,17 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     applicationNumber          = Some("GB12345"),
     refundingCountryCode       = Some("DE"),
     applicationVersion         = None,
-    periodStartDate            = None,
-    periodEndDate              = None,
+    periodStartDate            = Some(LocalDateTime.parse("2025-01-01T00:00:00")),
+    periodEndDate              = Some(LocalDateTime.parse("2025-12-31T23:59:59")),
     applicantVatRegNumber      = Some("123456789"),
-    applicantEmailAddress      = None,
+    applicantEmailAddress      = Some("applicant@example.com"),
     applicantTelephoneNumber   = None,
     representativeId           = None,
     representativeIdType       = None,
     representativeCountry      = None,
     representativeEmailAddress = None,
     representativeTelephoneNum = None,
-    applicationLanguage        = None,
+    applicationLanguage        = Some("en"),
     bankAccountOwnerName       = None,
     bankAccountOwnerType       = None,
     ibanCode                   = None,
@@ -89,6 +89,30 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
   private val submissionDateTime = LocalDateTime.parse("2026-01-03T04:05:06")
   private val generated = GeneratedSubmission("fiscalis-xml", "envelope-xml", "correlation-id")
 
+  private def updateDetailsRequestFor(applicationDetails: SubmissionApplicationDetails, updateSequenceNumber: Int) =
+    UpdateApplicationDetailsRequest(
+      applicationId              = applicationDetails.applicationId,
+      applicationLanguage        = applicationDetails.applicationLanguage.value,
+      refundingCountry           = applicationDetails.refundingCountryCode.value,
+      periodStartDate            = applicationDetails.periodStartDate.value,
+      periodEndDate              = applicationDetails.periodEndDate.value,
+      applicantEmailAddress      = applicationDetails.applicantEmailAddress.value,
+      applicantPhoneNumber       = applicationDetails.applicantTelephoneNumber,
+      representativeCountry      = applicationDetails.representativeCountry,
+      representativeEmailAddress = applicationDetails.representativeEmailAddress,
+      representativePhoneNumber  = applicationDetails.representativeTelephoneNum,
+      bankAccountOwnerName       = applicationDetails.bankAccountOwnerName,
+      bankAccountOwnerType       = applicationDetails.bankAccountOwnerType,
+      ibanCode                   = applicationDetails.ibanCode,
+      bicCode                    = applicationDetails.bicCode,
+      bankAccountCurrencyCode    = applicationDetails.bankAccountCurrencyCode,
+      businessActivityCode2      = applicationDetails.businessActivityCode2,
+      businessActivityCode3      = applicationDetails.businessActivityCode3,
+      cipherText                 = applicationDetails.cipherText,
+      encryptionStatus           = applicationDetails.encryptionStatus,
+      updateSequenceNumber       = updateSequenceNumber
+    )
+
   private case class Harness(
     service: SubmitApplicationService,
     candeService: EuVatCandeService,
@@ -102,7 +126,8 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
   private def harness(
     applicantKnownFacts: Option[TraderKnownFactsResponse] = None,
     exemptApplicantVrn: Boolean = false,
-    validateSubmissionXml: Boolean = false
+    validateSubmissionXml: Boolean = false,
+    submissionApplication: SubmissionApplicationDetails = application
   ): Harness = {
     val candeService = mock[EuVatCandeService]
     val cacheService = mock[EuVatCacheService]
@@ -132,16 +157,16 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     )
 
     when(candeService.getApplicationForSubmission(applicationId)(hc))
-      .thenReturn(Future.successful(submissionResponse))
+      .thenReturn(Future.successful(submissionResponse.copy(applicationDetails = List(submissionApplication))))
     when(cacheService.retrieveTraderKnownFacts("123456789")(hc))
       .thenReturn(Future.successful(applicantKnownFacts))
-    when(candeService.updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc))
+    when(candeService.updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, submissionApplication.updateSeqNumber))(hc))
       .thenReturn(Future.successful(UpdateApplicationVersionResponse(applicationVersion, 3)))
     when(candeService.getSubmissionDateTime(applicationId)(hc))
       .thenReturn(Future.successful(SubmissionDateResponse(submissionDateTime.toString)))
     when(
       generator.generate(
-        application,
+        submissionApplication,
         applicationVersion,
         applicantKnownFacts,
         None,
@@ -152,12 +177,20 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         SubmissionSubmitter.Company
       )
     ).thenReturn(generated)
+    when(
+      candeService.updateEncryptionStatus(
+        any[UpdateApplicationDetailsRequest],
+        any[Option[String]],
+        any[Option[String]]
+      )(any[HeaderCarrier]())
+    )
+      .thenReturn(Future.successful(UpdateApplicationDetailsResponse(updateSequenceNumber = 6)))
     when(chrisConnector.submitEnvelope(generated.envelopeXml, generated.correlationId)(hc))
       .thenReturn(Future.successful(HttpResponse(200)))
 
     val updateSubmissionSuccessRequest = UpdateSubmissionSuccessRequest(
       applicationId        = applicationId,
-      applicationStatus    = application.applicationStatus.value,
+      applicationStatus    = submissionApplication.applicationStatus.value,
       submitterId          = "na",
       submitterType        = "na",
       updateSequenceNumber = 3
@@ -182,7 +215,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
 
       val result = submit(h).futureValue
 
-      result shouldBe SubmitApplicationResponse("GB12345", submissionDateTime, 4)
+      result shouldBe SubmitApplicationResponse("GB12345", submissionDateTime, 6)
       val submissionOrder = org.mockito.Mockito.inOrder(h.chrisConnector, h.candeService)
       submissionOrder.verify(h.chrisConnector).submitEnvelope(generated.envelopeXml, generated.correlationId)(hc)
       submissionOrder
@@ -190,6 +223,9 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         .updateSubmissionSuccess(
           UpdateSubmissionSuccessRequest(applicationId, "D", "na", "na", 3)
         )(hc)
+      submissionOrder
+        .verify(h.candeService)
+        .updateEncryptionStatus(updateDetailsRequestFor(application, 4), None, None)(hc)
       submissionOrder.verify(h.candeService).getSubmissionDateTime(applicationId)(hc)
       verify(h.candeService).getApplicationForSubmission(applicationId)(hc)
       verify(h.candeService).updateApplicationVersion(UpdateApplicationVersionRequest(applicationId, 2))(hc)
@@ -288,7 +324,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       ).thenReturn(generated)
 
       submit(h).futureValue shouldBe
-        SubmitApplicationResponse("GB12345", submissionDateTime, 4)
+        SubmitApplicationResponse("GB12345", submissionDateTime, 6)
 
       verify(h.aesEncryption).decrypt("encrypted-iban")
       verify(h.aesEncryption).decrypt("encrypted-bic")
@@ -304,6 +340,11 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         "XI",
         SubmissionSubmitter.Company
       )
+      verify(h.candeService).updateEncryptionStatus(
+        updateDetailsRequestFor(encryptedApplication, 4),
+        Some("GB00TESTIBANXX"),
+        Some("TESTBIC")
+      )(hc)
     }
 
     "stop processing if encrypted bank details cannot be decrypted" in {
@@ -427,7 +468,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       val h = harness(applicantKnownFacts = Some(facts), exemptApplicantVrn = true)
 
       submit(h).futureValue shouldBe
-        SubmitApplicationResponse("GB12345", submissionDateTime, 4)
+        SubmitApplicationResponse("GB12345", submissionDateTime, 6)
 
       verify(h.cacheService).retrieveTraderKnownFacts("123456789")(hc)
       verify(h.generator).generate(
@@ -517,7 +558,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         when(h.chrisConnector.submitEnvelope(any(), any())(any())).thenReturn(Future.successful(HttpResponse(status)))
 
         val result = submit(h).futureValue
-        result shouldBe SubmitApplicationResponse(application.applicationNumber.value, submissionDateTime, 4)
+        result shouldBe SubmitApplicationResponse(application.applicationNumber.value, submissionDateTime, 6)
       }
     }
 
@@ -559,6 +600,22 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
 
       val result = the[Exception] thrownBy submit(h).futureValue
       result.getMessage should include(errorMessage)
+    }
+
+    "fail and not retrieve the submission date when encryption status update fails" in {
+      val h = harness()
+      val failure = new IllegalStateException("Encryption status update failed")
+      when(
+        h.candeService.updateEncryptionStatus(
+          any[UpdateApplicationDetailsRequest],
+          any[Option[String]],
+          any[Option[String]]
+        )(any[HeaderCarrier]())
+      )
+        .thenReturn(Future.failed(failure))
+
+      submit(h).failed.futureValue shouldBe failure
+      verify(h.candeService, never()).getSubmissionDateTime(applicationId)(hc)
     }
   }
 }
