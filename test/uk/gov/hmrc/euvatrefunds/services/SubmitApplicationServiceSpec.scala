@@ -100,7 +100,8 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
 
   private def harness(
     applicantKnownFacts: Option[TraderKnownFactsResponse] = None,
-    exemptApplicantVrn: Boolean = false
+    exemptApplicantVrn: Boolean = false,
+    validateSubmissionXml: Boolean = false
   ): Harness = {
     val candeService = mock[EuVatCandeService]
     val cacheService = mock[EuVatCacheService]
@@ -114,6 +115,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         s"""
           |appName = euvat-refunds
           |chris.exemptVatRegistrationNumbers = $exemptVrnConfig
+          |microservice.services.chris.validateXml = $validateSubmissionXml
           |""".stripMargin
       )
     )
@@ -194,10 +196,19 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
         attachments,
         "XI"
       )
-      verify(h.validator).validateFiscalis(generated.fiscalisXml)
-      verify(h.validator).validateEnvelope(generated.envelopeXml)
+      verify(h.validator, never()).validateFiscalis(any[String])
+      verify(h.validator, never()).validateEnvelope(any[String])
       verify(h.candeService).getSubmissionDateTime(applicationId)(hc)
       verify(h.aesEncryption, never()).decrypt(any[String])
+    }
+
+    "validate both XML documents when submission XML validation is enabled" in {
+      val h = harness(validateSubmissionXml = true)
+
+      h.service.submit(applicationId, "VatRegNo", "123456789").futureValue
+
+      verify(h.validator).validateFiscalis(generated.fiscalisXml)
+      verify(h.validator).validateEnvelope(generated.envelopeXml)
     }
 
     "decrypt encrypted bank details before generating the submission XML" in {
@@ -407,7 +418,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     }
 
     "fail and not return success when Fiscalis XSD validation fails" in {
-      val h = harness()
+      val h = harness(validateSubmissionXml = true)
       val validationFailure = new IllegalStateException("Invalid Fiscalis XML")
       doThrow(validationFailure).when(h.validator).validateFiscalis(generated.fiscalisXml)
 
@@ -417,7 +428,7 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
     }
 
     "fail and not return success when envelope XSD validation fails" in {
-      val h = harness()
+      val h = harness(validateSubmissionXml = true)
       val validationFailure = new IllegalStateException("Invalid envelope XML")
       doThrow(validationFailure).when(h.validator).validateEnvelope(generated.envelopeXml)
 

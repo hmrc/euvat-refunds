@@ -70,8 +70,11 @@ class SubmitApplicationService @Inject() (
                     submissionData.attachments,
                     if (appConfig.exemptVatRegistrationNumbers.contains(applicantVrn)) "GB" else "XI"
                   )
-      _ = schemaValidator.validateFiscalis(generated.fiscalisXml)
-      _ = schemaValidator.validateEnvelope(generated.envelopeXml)
+      _ =
+        if (appConfig.validateSubmissionXml) {
+          schemaValidator.validateFiscalis(generated.fiscalisXml)
+          schemaValidator.validateEnvelope(generated.envelopeXml)
+        }
       submissionResponse <- chrisConnector.submitEnvelope(generated.envelopeXml, generated.correlationId)
       updateResponse     <- handleChrisResponse(application, version.updateSequenceNumber, submissionResponse)
       submissionDate     <- candeService.getSubmissionDateTime(applicationId)
