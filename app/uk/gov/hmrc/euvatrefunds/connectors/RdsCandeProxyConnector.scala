@@ -202,3 +202,8 @@ class RdsCandeProxyConnector @Inject() (
       .put(url"$baseUrl/euvat/update-success-response")
       .withBody(Json.toJson(request))
       .execute[UpdateSubmissionSuccessResponse]
+
+  def getApplicationHeader(applicationId: Long)(implicit hc: HeaderCarrier): Future[GetApplicationHeaderResponse] =
+    http
+      .get(url"$baseUrl/euvat/get-application-header/$applicationId")
+      .execute[GetApplicationHeaderResponse]

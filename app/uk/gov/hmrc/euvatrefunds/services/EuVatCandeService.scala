@@ -282,4 +282,12 @@ class EuVatCandeService @Inject() (
       rdsCandeProxyConnector.updateSubmissionSuccess(request)
     }
   }
+
+  def getApplicationHeader(applicationId: Long)(implicit hc: HeaderCarrier): Future[GetApplicationHeaderResponse] = {
+    if (candeStubbed) {
+      euVatStubsConnector.getApplicationHeader(applicationId)
+    } else {
+      rdsCandeProxyConnector.getApplicationHeader(applicationId)
+    }
+  }
 }
