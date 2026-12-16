@@ -1782,4 +1782,46 @@ class EuVatCandeServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
     }
   }
 
+  "EuVatCandeService.getApplicationHeader" should {
+    val response: GetApplicationHeaderResponse = GetApplicationHeaderResponse(
+      ApplicationHeader(
+        applicationId        = 133L,
+        applicationNumber    = Some("XI0000000000815664"),
+        refundingCountryCode = Some("BG"),
+        periodStartDate      = Some(LocalDateTime.of(2026, 1, 1, 0, 0)),
+        periodEndDate        = Some(LocalDateTime.of(2026, 12, 1, 0, 0)),
+        applicationStatus    = Some("D"),
+        applicationVersion   = Some(LocalDateTime.of(2026, 12, 1, 0, 0)),
+        submissionStatus     = Some("S"),
+        updateSequenceNumber = Some(32)
+      )
+    )
+
+    "return the response from the rds cande connector" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = false"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      when(mockCandeConnector.getApplicationHeader(any[Long]())(any()))
+        .thenReturn(Future.successful(response))
+
+      service.getApplicationHeader(133L).futureValue shouldBe response
+      verify(mockCandeConnector, times(1)).getApplicationHeader(any[Long]())(any())
+    }
+
+    "return the response from the stubs connector" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = true"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      when(mockStubsConnector.getApplicationHeader(any[Long]())(any()))
+        .thenReturn(Future.successful(response))
+
+      service.getApplicationHeader(133L).futureValue shouldBe response
+      verify(mockStubsConnector, times(1)).getApplicationHeader(any[Long]())(any())
+    }
+  }
+
 }
