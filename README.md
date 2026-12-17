@@ -17,6 +17,12 @@ the ability to complete amendments to claims submitted.
 
 - To execute the scala formatter: `./run_fmt_checks.sh`
 
+## Initiating an agent client download
+
+`GET /euvat-refunds/agents/client-download` requires an authenticated agent enrolment. It initiates the EUVAT client
+download using the authenticated credential and agent identifiers, and returns JSON containing
+`browserInvocationInterval` and `businessServiceIntervals` in milliseconds. If the upstream response XML is missing
+or invalid, the intervals default to `1000` and `[1000, 5000]` respectively. Upstream request failures are not defaulted.
 
 ### License
 
