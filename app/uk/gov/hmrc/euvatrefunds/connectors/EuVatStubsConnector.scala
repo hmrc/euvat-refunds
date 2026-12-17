@@ -18,10 +18,11 @@ package uk.gov.hmrc.euvatrefunds.connectors
 
 import play.api.libs.json.Json
 import play.api.libs.ws.JsonBodyWritables.writeableOf_JsValue
+import play.api.http.Status.OK
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.models.requests.*
 import uk.gov.hmrc.euvatrefunds.models.responses.*
-import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse, StringContextOps}
+import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse, StringContextOps, UpstreamErrorResponse}
 import uk.gov.hmrc.http.HttpReads.Implicits.*
 import uk.gov.hmrc.http.client.HttpClientV2
 
@@ -35,6 +36,15 @@ class EuVatStubsConnector @Inject() (
 )(implicit ec: ExecutionContext):
 
   private val baseUrl: String = appConfig.baseUrl("euvat-stubs") + "/euvat-stubs"
+
+  def getClientList(credentialId: String, agentId: String)(implicit hc: HeaderCarrier): Future[String] =
+    http
+      .get(url"$baseUrl/EUVAT/$credentialId/$agentId/clientlist")
+      .execute[HttpResponse]
+      .map { response =>
+        if response.status == OK then response.body
+        else throw UpstreamErrorResponse("Client download initiation failed", response.status)
+      }
 
   def getTraderKnownFacts(vrn: String)(implicit hc: HeaderCarrier): Future[TraderKnownFactsResponse] =
     http

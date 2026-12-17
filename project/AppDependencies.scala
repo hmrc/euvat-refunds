@@ -6,6 +6,7 @@ object AppDependencies {
   private val hmrcMongoVersion = "2.15.0"
 
   val compile: Seq[ModuleID] = Seq(
+    "org.scala-lang.modules" %% "scala-xml" % "2.3.0",
     "uk.gov.hmrc"       %% "bootstrap-backend-play-30" % bootstrapVersion,
     "uk.gov.hmrc.mongo" %% "hmrc-mongo-play-30"        % hmrcMongoVersion
   )
