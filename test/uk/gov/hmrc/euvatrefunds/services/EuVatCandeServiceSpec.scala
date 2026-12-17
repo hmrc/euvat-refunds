@@ -884,7 +884,7 @@ class EuVatCandeServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
     }
   }
 
-  "EuVatCandeService.updateApplicationDetails" should {
+  "EuVatCandeService.updateApplicationDetails and updateEncryptionStatus" should {
     val request = UpdateApplicationDetailsRequest(
       applicationId              = 133,
       applicationLanguage        = "en",
@@ -909,6 +909,46 @@ class EuVatCandeServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
     )
 
     val expectedResponse = UpdateApplicationDetailsResponse(updateSequenceNumber = 32)
+
+    "mask decrypted bank details and preserve the request sequence when updating encryption status" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = false"))
+      val mockCandeConnector: RdsCandeProxyConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector: EuVatStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+      val maskedRequest = request.copy(
+        ibanCode         = Some("******3210"),
+        bicCode          = Some("******7890"),
+        encryptionStatus = Some("M")
+      )
+
+      when(mockCandeConnector.updateApplicationDetails(maskedRequest)(hc))
+        .thenReturn(Future.successful(expectedResponse))
+
+      service.updateEncryptionStatus(request, Some("9876543210"), Some("1234567890")).futureValue shouldBe expectedResponse
+
+      verify(mockCandeConnector).updateApplicationDetails(maskedRequest)(hc)
+      verify(mockStubsConnector, never()).updateApplicationDetails(any())(any())
+    }
+
+    "route encryption status updates through the stubs connector when configured" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = true"))
+      val mockCandeConnector: RdsCandeProxyConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector: EuVatStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+      val maskedRequest = request.copy(
+        ibanCode         = Some("******3210"),
+        bicCode          = Some("******7890"),
+        encryptionStatus = Some("M")
+      )
+
+      when(mockStubsConnector.updateApplicationDetails(maskedRequest)(hc))
+        .thenReturn(Future.successful(expectedResponse))
+
+      service.updateEncryptionStatus(request, Some("9876543210"), Some("1234567890")).futureValue shouldBe expectedResponse
+
+      verify(mockStubsConnector).updateApplicationDetails(maskedRequest)(hc)
+      verify(mockCandeConnector, never()).updateApplicationDetails(any())(any())
+    }
 
     "return the response from the rds cande connector" in {
       lazy val configuration: Configuration =

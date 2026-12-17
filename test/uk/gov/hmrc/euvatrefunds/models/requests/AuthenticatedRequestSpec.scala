@@ -19,9 +19,19 @@ package uk.gov.hmrc.euvatrefunds.models.requests
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import play.api.test.FakeRequest
+import uk.gov.hmrc.auth.core.AffinityGroup
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.http.SessionId
 
 class AuthenticatedRequestSpec extends AnyWordSpec with Matchers {
+
+  "SubmissionSubmitter" should {
+    "map authenticated affinity groups to the corresponding XML submitter values" in {
+      SubmissionSubmitter.fromAffinityGroup(AffinityGroup.Agent)        shouldBe SubmissionSubmitter.Agent
+      SubmissionSubmitter.fromAffinityGroup(AffinityGroup.Organisation) shouldBe SubmissionSubmitter.Company
+      SubmissionSubmitter.fromAffinityGroup(AffinityGroup.Individual)   shouldBe SubmissionSubmitter.Individual
+    }
+  }
 
   "AuthenticatedRequest" should {
 
@@ -32,7 +42,8 @@ class AuthenticatedRequestSpec extends AnyWordSpec with Matchers {
         credId          = "cred-123",
         sessionId       = SessionId("session-xyz"),
         identifierName  = "VatRegNo",
-        identifierValue = "999108"
+        identifierValue = "999108",
+        submitter       = SubmissionSubmitter.Company
       )
 
       authReq.method shouldBe "GET"
@@ -45,12 +56,14 @@ class AuthenticatedRequestSpec extends AnyWordSpec with Matchers {
         credId          = "cred-999",
         sessionId       = SessionId("session-abc"),
         identifierName  = "VatRegNo",
-        identifierValue = "999108"
+        identifierValue = "999108",
+        submitter       = SubmissionSubmitter.Individual
       )
 
       authReq.credId          shouldBe "cred-999"
       authReq.sessionId.value shouldBe "session-abc"
       authReq.identifierValue shouldBe "999108"
+      authReq.submitter       shouldBe SubmissionSubmitter.Individual
     }
 
     "produce the correct sessionData string" in {
@@ -59,7 +72,8 @@ class AuthenticatedRequestSpec extends AnyWordSpec with Matchers {
         credId          = "cred-111",
         sessionId       = SessionId("session-222"),
         identifierName  = "VatRegNo",
-        identifierValue = "999108"
+        identifierValue = "999108",
+        submitter       = SubmissionSubmitter.Company
       )
 
       authReq.sessionData shouldBe s"credId = cred-111, sessionId = $SessionId(session-222), identifierName = VatRegNo, identifierValue = 999108"

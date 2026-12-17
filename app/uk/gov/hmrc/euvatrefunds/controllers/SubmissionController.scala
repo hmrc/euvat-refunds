@@ -41,7 +41,7 @@ class SubmissionController @Inject() (
       val messages = messagesApi.preferred(request)
 
       service
-        .submit(applicationId, request.identifierName, request.identifierValue)
+        .submit(applicationId, request.identifierName, request.identifierValue, request.submitter)
         .map(response => Ok(Json.toJson(response)))
         .recover {
           case FinalValidationException(error) =>

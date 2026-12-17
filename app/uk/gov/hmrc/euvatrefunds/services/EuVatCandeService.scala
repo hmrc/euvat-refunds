@@ -76,6 +76,23 @@ class EuVatCandeService @Inject() (
     }
   }
 
+  def updateEncryptionStatus(
+    updateRequest: UpdateApplicationDetailsRequest,
+    decryptedIbanCode: Option[String],
+    decryptedBicCode: Option[String]
+  )(implicit hc: HeaderCarrier): Future[UpdateApplicationDetailsResponse] = {
+    val maskedRequest = updateRequest.copy(
+      ibanCode         = decryptedIbanCode.map(maskLastFour),
+      bicCode          = decryptedBicCode.map(maskLastFour),
+      encryptionStatus = Some("M")
+    )
+
+    updateApplicationDetails(maskedRequest)
+  }
+
+  private def maskLastFour(value: String): String =
+    "*" * value.dropRight(4).length + value.takeRight(4)
+
   def getImportDetails(applicationId: Long, itemNumber: Int)(implicit hc: HeaderCarrier): Future[GetImportDetailsResponse] = {
     if (candeStubbed) {
       euVatStubsConnector.getImportDetails(applicationId, itemNumber)

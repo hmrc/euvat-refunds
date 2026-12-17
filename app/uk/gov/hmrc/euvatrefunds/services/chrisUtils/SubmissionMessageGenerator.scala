@@ -17,6 +17,7 @@
 package uk.gov.hmrc.euvatrefunds.services.chrisUtils
 
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.responses.*
 
 import java.io.{ByteArrayOutputStream, StringWriter}
@@ -52,12 +53,16 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     imports: Seq[SubmissionImportationDetails],
     purchases: Seq[SubmissionPurchaseDetails],
     attachments: Seq[SubmissionAttachmentDetails],
-    originatingCountry: String
+    originatingCountry: String,
+    submitter: SubmissionSubmitter
   ): GeneratedSubmission = {
-    val messageId = required(application.messageId, "application message ID")
+    val messageId = adjustMessageId(required(application.messageId, "application message ID"))
+    val adjustedApplication = application.copy(
+      correlationId = application.correlationId.filter(_.trim.nonEmpty).map(adjustMessageId)
+    )
     val correlationId = UUID.randomUUID().toString.replace("-", "").toUpperCase
     val fiscalisXml = createFiscalisMessage(
-      application,
+      adjustedApplication,
       applicationVersion,
       applicantKnownFacts,
       agentKnownFacts,
@@ -67,7 +72,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
       originatingCountry,
       messageId
     )
-    val envelopeXml = createEnvelope(application, attachments, fiscalisXml, messageId, correlationId)
+    val envelopeXml = createEnvelope(adjustedApplication, attachments, fiscalisXml, messageId, correlationId, submitter)
     GeneratedSubmission(fiscalisXml, envelopeXml, correlationId)
   }
 
@@ -412,7 +417,8 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     attachments: Seq[SubmissionAttachmentDetails],
     fiscalisXml: String,
     messageId: String,
-    correlationId: String
+    correlationId: String,
+    submitter: SubmissionSubmitter
   ): String = {
     val document = newDocument()
     val root = document.createElementNS(chrisNamespace, "chris:ChRISEnvelope")
@@ -428,7 +434,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     text(document, header, chrisNamespace, "chris:TransactionID", correlationId)
     text(document, header, chrisNamespace, "chris:Function", "submit")
     val sender = append(document, header, chrisNamespace, "chris:Sender")
-    text(document, sender, chrisNamespace, "chris:System", "euvat-refunds")
+    text(document, sender, chrisNamespace, "chris:System", "Portal")
     text(document, sender, chrisNamespace, "chris:CorrelatingID", correlationId)
     text(document, sender, chrisNamespace, "chris:ReceiptDate", dateTime(LocalDateTime.now()))
     val vendor = append(document, sender, chrisNamespace, "chris:VendorDetails")
@@ -443,7 +449,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     text(document, metadata, messageNamespace, "msg:RefundPeriodEnd", date(required(application.periodEndDate, "refund period end date")))
     text(document, metadata, messageNamespace, "msg:MessageID", messageId)
     application.correlationId.filter(_.trim.nonEmpty).foreach(id => text(document, metadata, messageNamespace, "msg:CorrelationId", id))
-    text(document, metadata, messageNamespace, "msg:Submitter", if (application.representativeId.isDefined) "Agent" else "Company")
+    text(document, metadata, messageNamespace, "msg:Submitter", submitter.xmlValue)
     val vatDetails = append(document, metadata, messageNamespace, "msg:VATRegistrationDetails")
     text(document,
          vatDetails,
@@ -453,7 +459,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
         )
     application.representativeId.foreach(id => text(document, vatDetails, messageNamespace, "msg:AgentVATNumber", id))
     val appDetails = append(document, metadata, messageNamespace, "msg:ApplicationDetails")
-    text(document, appDetails, messageNamespace, "msg:ApplicationReference", envelopeApplicationReference(application))
+    text(document, appDetails, messageNamespace, "msg:ApplicationReference", required(application.applicationNumber, "application number"))
     text(document, appDetails, messageNamespace, "msg:Amendment", "false")
     text(document, appDetails, messageNamespace, "msg:RefundCountryCode", refundCountry(application))
 
@@ -554,12 +560,6 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     attachmentMimeTypes.getOrElse(value, throw new IllegalStateException(s"Unsupported attachment file type: $value"))
   }
 
-  private def envelopeApplicationReference(application: SubmissionApplicationDetails): String =
-    required(application.applicationNumber, "application number") match {
-      case applicationNumber if applicationNumber.startsWith("XI") => s"GB${applicationNumber.drop(2)}"
-      case applicationNumber                                       => applicationNumber
-    }
-
   private def required[A](value: Option[A], description: String): A =
     value
       .filter {
@@ -567,6 +567,12 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
         case _              => true
       }
       .getOrElse(throw new IllegalStateException(s"Missing required $description"))
+
+  private def adjustMessageId(id: String): String = {
+    val adjusted = id.replace("XI", "GB")
+    if (!appConfig.chrisFixedLengthIds) adjusted
+    else adjusted.take(44).padTo(44, '_')
+  }
 
   private def date(value: LocalDateTime): String = dateFormatter.format(value.toLocalDate)
 
