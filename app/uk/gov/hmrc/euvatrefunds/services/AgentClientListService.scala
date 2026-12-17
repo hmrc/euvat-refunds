@@ -16,13 +16,21 @@
 
 package uk.gov.hmrc.euvatrefunds.services
 
-import uk.gov.hmrc.euvatrefunds.connectors.RdsCacheProxyConnector
+import play.api.Configuration
+import uk.gov.hmrc.euvatrefunds.connectors.{EuVatStubsConnector, RdsCacheProxyConnector}
 import uk.gov.hmrc.euvatrefunds.models.responses.AgentClientList
 import uk.gov.hmrc.http.HeaderCarrier
 
 import javax.inject.Inject
 import scala.concurrent.Future
 
-class AgentClientListService @Inject() (connector: RdsCacheProxyConnector):
+class AgentClientListService @Inject() (
+  connector: RdsCacheProxyConnector,
+  euVatStubsConnector: EuVatStubsConnector,
+  configuration: Configuration
+):
+  private val cacheStubbed: Boolean = configuration.get[Boolean]("feature-switch.rds-datacache-stubbed")
+
   def getAllClients(start: Int, count: Int)(implicit hc: HeaderCarrier): Future[AgentClientList] =
-    connector.getAgentClientList(start, count)
+    if cacheStubbed then euVatStubsConnector.getAgentClientList(start, count)
+    else connector.getAgentClientList(start, count)

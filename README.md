@@ -27,7 +27,8 @@ or invalid, the intervals default to `1000` and `[1000, 5000]` respectively. Ups
 ## Viewing authorised clients
 
 `GET /euvat-refunds/agents/client-list?start=0&count=10` requires an authenticated agent enrolment and returns
-the cached authorised clients from rds-datacache-proxy. `start` is a non-negative, zero-based offset (default `0`);
+the cached authorised clients from rds-datacache-proxy. When `feature-switch.rds-datacache-stubbed` is `true`,
+it instead uses the client-list endpoint in euvat-stubs. `start` is a non-negative, zero-based offset (default `0`);
 `count` is a positive page size (default `10`). The response contains `clients` and `totalCount`. Each client has a
 `vatRegistrationNumber` and optional `clientName` and `clientReference`. An empty page can have a nonzero
 `totalCount` when the offset is beyond the available clients. Refresh the list before retrieving it.
