@@ -51,8 +51,8 @@ class AppConfig @Inject() (config: Configuration):
   lazy val chrisVendorVersion: String = config.get[String]("chris.vendor.version")
   lazy val chrisFixedLengthIds: Boolean = config.getOptional[Boolean]("microservice.services.chris.fixedLengthIds").getOrElse(true)
   lazy val validateSubmissionXml: Boolean = config.getOptional[Boolean]("microservice.services.chris.validateXml").getOrElse(false)
-  lazy val exemptVatRegistrationNumbers: Set[String] = config.get[Seq[String]]("chris.exemptVatRegistrationNumbers").toSet
   lazy val refundCanCreateVrns: Seq[String] = config.getOptional[Seq[String]]("settings.refund.can.create.vrns").getOrElse(Seq.empty)
   lazy val refundCanAmendVrns: Seq[String] = config.getOptional[Seq[String]]("settings.refund.can.amend.vrns").getOrElse(Seq.empty)
+  lazy val exemptVatRegistrationNumbers: Set[String] = (refundCanCreateVrns ++ refundCanAmendVrns).toSet
   lazy val helpdeskVrns: Seq[String] = config.getOptional[Seq[String]]("helpdeskVrn.vrns").getOrElse(Seq.empty)
   lazy val lastVatReturnDate: LocalDate = LocalDate.parse(config.get[String]("lastVatReturnDate"), DateTimeFormatter.ofPattern("ddMMyyyy"))
