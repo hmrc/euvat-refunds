@@ -833,7 +833,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
     }
   }
 
-  "markAddedToCande" should {
+  "storeAttachmentNumber" should {
 
     "remove the file content from an existing Ready upload" in {
       val ready = readyUpload()
@@ -841,7 +841,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       insert(ready)
 
       repository
-        .markAddedToCande(
+        .storeAttachmentNumber(
           uploadId         = ready.uploadId,
           attachmentNumber = attachmentNumber
         )
@@ -860,7 +860,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       insert(ready)
 
       repository
-        .markAddedToCande(
+        .storeAttachmentNumber(
           uploadId         = ready.uploadId,
           attachmentNumber = attachmentNumber
         )
@@ -879,7 +879,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       insert(ready)
 
       repository
-        .markAddedToCande(
+        .storeAttachmentNumber(
           uploadId         = ready.uploadId,
           attachmentNumber = attachmentNumber
         )
@@ -897,7 +897,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
 
     "return false when the upload does not exist" in {
       repository
-        .markAddedToCande(
+        .storeAttachmentNumber(
           uploadId         = "unknown-upload",
           attachmentNumber = attachmentNumber
         )
@@ -906,7 +906,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
 
   "deleteAttachmentNumber" should {
 
-    "delete the upload matching the application ID, attachment number and file name" in {
+    "delete the upload matching the application ID and attachment number" in {
       val addedToCande =
         readyUpload().copy(
           fileContent      = None,
@@ -918,8 +918,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       repository
         .deleteByAttachmentNumber(
           applicationId    = applicationId,
-          attachmentNumber = attachmentNumber,
-          fileName         = uploadDetails.fileName
+          attachmentNumber = attachmentNumber
         )
         .futureValue shouldBe true
 
@@ -948,36 +947,13 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       repository
         .deleteByAttachmentNumber(
           applicationId    = applicationId,
-          attachmentNumber = attachmentNumber,
-          fileName         = uploadDetails.fileName
+          attachmentNumber = attachmentNumber
         )
         .futureValue shouldBe true
 
       repository
         .find(otherAttachment.uploadId)
         .futureValue shouldBe Some(otherAttachment)
-    }
-
-    "return false and keep the upload when the file name does not match" in {
-      val addedToCande =
-        readyUpload().copy(
-          fileContent      = None,
-          attachmentNumber = Some(attachmentNumber)
-        )
-
-      insert(addedToCande)
-
-      repository
-        .deleteByAttachmentNumber(
-          applicationId    = applicationId,
-          attachmentNumber = attachmentNumber,
-          fileName         = "different.pdf"
-        )
-        .futureValue shouldBe false
-
-      repository
-        .find(addedToCande.uploadId)
-        .futureValue shouldBe Some(addedToCande)
     }
 
     "return false and keep the upload when it belongs to another application" in {
@@ -992,8 +968,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       repository
         .deleteByAttachmentNumber(
           applicationId    = anotherApplicationId,
-          attachmentNumber = attachmentNumber,
-          fileName         = uploadDetails.fileName
+          attachmentNumber = attachmentNumber
         )
         .futureValue shouldBe false
 
@@ -1006,8 +981,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       repository
         .deleteByAttachmentNumber(
           applicationId    = applicationId,
-          attachmentNumber = attachmentNumber,
-          fileName         = uploadDetails.fileName
+          attachmentNumber = attachmentNumber
         )
         .futureValue shouldBe false
     }

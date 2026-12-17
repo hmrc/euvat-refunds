@@ -78,15 +78,15 @@ class UploadRepository @Inject() (
       .toFuture()
       .map(_.getModifiedCount == 1)
 
-  def markAddedToCande(uploadId: String, attachmentNumber: Int): Future[Boolean] =
+  def storeAttachmentNumber(uploadId: String, attachmentNumber: Int): Future[Boolean] =
     collection
       .updateOne(byUploadId(uploadId), combine(unset("fileContent"), set("attachmentNumber", attachmentNumber)))
       .toFuture()
       .map(_.getModifiedCount == 1)
 
-  def deleteByAttachmentNumber(applicationId: Long, attachmentNumber: Int, fileName: String): Future[Boolean] =
+  def deleteByAttachmentNumber(applicationId: Long, attachmentNumber: Int): Future[Boolean] =
     collection
-      .deleteOne(and(byApplicationId(applicationId), byAttachmentNumber(attachmentNumber), byFileName(fileName)))
+      .deleteOne(and(byApplicationId(applicationId), byAttachmentNumber(attachmentNumber)))
       .toFuture()
       .map(_.getDeletedCount > 0)
 
@@ -170,8 +170,6 @@ class UploadRepository @Inject() (
   private def byReference(reference: String) = equal("reference", reference)
 
   private def byAttachmentNumber(attachmentNumber: Int) = equal("attachmentNumber", attachmentNumber)
-
-  private def byFileName(fileName: String) = equal("uploadDetails.fileName", fileName)
 
   private val awaitingUpload = equal("fileStatus", FileStatus.AwaitingUpload.jsonValue)
 
