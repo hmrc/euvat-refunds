@@ -76,6 +76,24 @@ class EuVatStubsConnectorSpec
     startAt               = None
   )
 
+  "EuVatStubsConnector.getAgentClientList" should {
+    val path = "/euvat-stubs/agent/client-list?start=10&count=5"
+
+    "forward pagination and return the stub response" in {
+      val response = AgentClientList(List(AgentClient(Some("Client"), "001234567", None)), 21)
+      stubFor(get(urlEqualTo(path)).willReturn(aResponse().withStatus(200).withBody(Json.toJson(response).toString)))
+
+      connector.getAgentClientList(10, 5).futureValue shouldBe response
+      verify(getRequestedFor(urlEqualTo(path)))
+    }
+
+    "propagate upstream errors" in {
+      stubFor(get(urlEqualTo(path)).willReturn(aResponse().withStatus(500)))
+
+      connector.getAgentClientList(10, 5).failed.futureValue shouldBe a[UpstreamErrorResponse]
+    }
+  }
+
   "EuVatStubsConnector.getTraderKnownFacts" should {
     val sampleFacts = TraderKnownFactsResponse(
       vatRegNumber           = 123456789,
