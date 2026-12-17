@@ -35,11 +35,11 @@ class FinalValidationServiceSpec extends AnyWordSpec with Matchers {
   private val appConfig = new AppConfig(
     Configuration.from(
       Map(
-        "appName"                         -> "euvat-refunds",
-        "settings.refund.can.create.vrns" -> Seq(exemptCreateVrn),
-        "settings.refund.can.amend.vrns"  -> Seq(exemptAmendVrn),
-        "helpdeskVrn.vrns"                -> Seq(helpdeskListVrn),
-        "lastVatReturnDate"               -> "31032021"
+        "appName"                      -> "euvat-refunds",
+        "allowlist.refund.create.vrns" -> Seq(exemptCreateVrn),
+        "allowlist.refund.amend.vrns"  -> Seq(exemptAmendVrn),
+        "helpdeskVrn.vrns"             -> Seq(helpdeskListVrn),
+        "lastVatReturnDate"            -> "31032021"
       )
     )
   )

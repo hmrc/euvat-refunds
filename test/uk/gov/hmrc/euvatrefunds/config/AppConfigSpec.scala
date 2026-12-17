@@ -35,9 +35,9 @@ class AppConfigSpec extends AnyWordSpec with Matchers {
 
     "combine refund create and amend VRNs for exempt applicants" in {
       val config = Configuration(
-        "appName"                         -> "test-service",
-        "settings.refund.can.create.vrns" -> Seq("111111111", "222222222"),
-        "settings.refund.can.amend.vrns"  -> Seq("222222222", "333333333")
+        "appName"                      -> "test-service",
+        "allowlist.refund.create.vrns" -> Seq("111111111", "222222222"),
+        "allowlist.refund.amend.vrns"  -> Seq("222222222", "333333333")
       )
 
       val appConfig = new AppConfig(config)

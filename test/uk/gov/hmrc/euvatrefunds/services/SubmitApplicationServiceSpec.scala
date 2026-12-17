@@ -144,8 +144,8 @@ class SubmitApplicationServiceSpec extends AnyWordSpec with Matchers with Mockit
       ConfigFactory.parseString(
         s"""
           |appName = euvat-refunds
-          |settings.refund.can.create.vrns = $exemptVrnConfig
-          |settings.refund.can.amend.vrns = []
+          |allowlist.refund.create.vrns = $exemptVrnConfig
+          |allowlist.refund.amend.vrns = []
           |microservice.services.chris.validateXml = $validateSubmissionXml
           |""".stripMargin
       )
