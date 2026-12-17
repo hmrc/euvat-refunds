@@ -428,10 +428,8 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     text(document, root, chrisNamespace, "chris:EnvelopeVersion", "2.0")
 
     val header = append(document, root, chrisNamespace, "chris:Header")
-    text(document, header, chrisNamespace, "chris:CorrelatingID", correlationId)
     text(document, header, chrisNamespace, "chris:MessageClass", "HMRC-EUVAT-REFUND")
     text(document, header, chrisNamespace, "chris:Qualifier", "request")
-    text(document, header, chrisNamespace, "chris:TransactionID", correlationId)
     text(document, header, chrisNamespace, "chris:Function", "submit")
     val sender = append(document, header, chrisNamespace, "chris:Sender")
     text(document, sender, chrisNamespace, "chris:System", "Portal")

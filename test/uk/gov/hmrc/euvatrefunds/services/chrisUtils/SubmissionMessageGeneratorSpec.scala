@@ -201,6 +201,17 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       generated.envelopeXml should include(s"<msg:CorrelationId>$adjustedCorrelationId</msg:CorrelationId>")
     }
 
+    "write the generated correlation ID only on the envelope sender, as in legacy" in {
+      val generated = generateSubmission()
+      val header = generated.envelopeXml.split("<chris:Header>", 2)(1).split("</chris:Header>", 2)(0)
+      val headerFields = header.split("<chris:Sender>", 2)(0)
+      val sender = header.split("<chris:Sender>", 2)(1).split("</chris:Sender>", 2)(0)
+
+      headerFields should not include "<chris:CorrelatingID>"
+      headerFields should not include "<chris:TransactionID>"
+      sender       should include(s"<chris:CorrelatingID>${generated.correlationId}</chris:CorrelatingID>")
+    }
+
     "serialize absent known facts as empty name and address values" in {
       val generated = generator.generate(
         application,
