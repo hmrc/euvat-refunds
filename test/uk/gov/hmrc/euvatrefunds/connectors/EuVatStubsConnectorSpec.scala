@@ -943,4 +943,152 @@ class EuVatStubsConnectorSpec
     }
   }
 
+  "EuVatStubsConnector.getClientListDownloadStatus" should {
+
+    val credentialId = "cred-123"
+    val serviceName = "EUVAT"
+    val gracePeriod = 14400
+
+    "return status -1 when an update is required" in {
+      val expectedResponse = ClientListDownloadStatusResponse("-1")
+
+      stubFor(
+        get(
+          urlEqualTo(
+            s"/euvat-stubs/client-list-status?credentialId=$credentialId&serviceName=$serviceName&gracePeriod=$gracePeriod"
+          )
+        )
+          .willReturn(
+            aResponse()
+              .withStatus(200)
+              .withHeader("Content-Type", "application/json")
+              .withBody(Json.toJson(expectedResponse).toString)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .futureValue shouldBe expectedResponse
+    }
+
+    "return status 0 when an update is in progress" in {
+      val expectedResponse = ClientListDownloadStatusResponse("0")
+
+      stubFor(
+        get(urlPathEqualTo("/euvat-stubs/client-list-status"))
+          .withQueryParam("credentialId", equalTo(credentialId))
+          .withQueryParam("serviceName", equalTo(serviceName))
+          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+          .willReturn(
+            aResponse()
+              .withStatus(200)
+              .withHeader("Content-Type", "application/json")
+              .withBody(Json.toJson(expectedResponse).toString)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .futureValue shouldBe expectedResponse
+    }
+
+    "return status 1 when the last update succeeded" in {
+      val expectedResponse = ClientListDownloadStatusResponse("1")
+
+      stubFor(
+        get(urlPathEqualTo("/euvat-stubs/client-list-status"))
+          .withQueryParam("credentialId", equalTo(credentialId))
+          .withQueryParam("serviceName", equalTo(serviceName))
+          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+          .willReturn(
+            aResponse()
+              .withStatus(200)
+              .withHeader("Content-Type", "application/json")
+              .withBody(Json.toJson(expectedResponse).toString)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .futureValue shouldBe expectedResponse
+    }
+
+    "return status 2 when the last update failed" in {
+      val expectedResponse = ClientListDownloadStatusResponse("2")
+
+      stubFor(
+        get(urlPathEqualTo("/euvat-stubs/client-list-status"))
+          .withQueryParam("credentialId", equalTo(credentialId))
+          .withQueryParam("serviceName", equalTo(serviceName))
+          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+          .willReturn(
+            aResponse()
+              .withStatus(200)
+              .withHeader("Content-Type", "application/json")
+              .withBody(Json.toJson(expectedResponse).toString)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .futureValue shouldBe expectedResponse
+    }
+
+    "pass a custom grace period to euvat-stubs" in {
+      val customGracePeriod = 3600
+      val expectedResponse = ClientListDownloadStatusResponse("1")
+
+      stubFor(
+        get(urlPathEqualTo("/euvat-stubs/client-list-status"))
+          .withQueryParam("credentialId", equalTo(credentialId))
+          .withQueryParam("serviceName", equalTo(serviceName))
+          .withQueryParam("gracePeriod", equalTo(customGracePeriod.toString))
+          .willReturn(
+            aResponse()
+              .withStatus(200)
+              .withHeader("Content-Type", "application/json")
+              .withBody(Json.toJson(expectedResponse).toString)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, customGracePeriod)
+        .futureValue shouldBe expectedResponse
+    }
+
+    "propagate an error when euvat-stubs returns 404" in {
+      stubFor(
+        get(urlPathEqualTo("/euvat-stubs/client-list-status"))
+          .withQueryParam("credentialId", equalTo(credentialId))
+          .withQueryParam("serviceName", equalTo(serviceName))
+          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+          .willReturn(
+            aResponse().withStatus(404)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .failed
+        .futureValue shouldBe a[UpstreamErrorResponse]
+    }
+
+    "propagate an error when euvat-stubs returns 500" in {
+      stubFor(
+        get(urlPathEqualTo("/euvat-stubs/client-list-status"))
+          .withQueryParam("credentialId", equalTo(credentialId))
+          .withQueryParam("serviceName", equalTo(serviceName))
+          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+          .willReturn(
+            aResponse().withStatus(500)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .failed
+        .futureValue shouldBe a[UpstreamErrorResponse]
+    }
+  }
+
 }

@@ -27,8 +27,9 @@ import play.api.mvc.{AnyContent, BodyParser, Request, Result}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
+import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
-import uk.gov.hmrc.euvatrefunds.models.responses.TraderKnownFactsResponse
+import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.euvatrefunds.services.EuVatCacheService
 import uk.gov.hmrc.http.{HeaderCarrier, SessionId}
 
@@ -40,6 +41,10 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
   implicit val hc: HeaderCarrier = HeaderCarrier()
 
   private val service = mock[EuVatCacheService]
+  private val appConfig = mock[AppConfig]
+
+  when(appConfig.serviceName).thenReturn("EUVAT")
+  when(appConfig.gracePeriodSeconds).thenReturn(14400)
 
   // Mock AuthAction so it *invokes the block*
   private val authAction: AuthAction = new AuthAction {
@@ -54,15 +59,15 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         request,
         credId          = "cred-123",
         sessionId       = SessionId("session-123"),
-        identifierName  = "VatRegNo",
-        identifierValue = "999108"
+        identifierName  = "AgentRefNo",
+        identifierValue = "999108",
+        isAgent         = true
       )
       block(fakeAuthReq)
     }
   }
 
-  private val controller =
-    new EuVatCacheController(authAction, service, stubControllerComponents())
+  private val controller = new EuVatCacheController(authAction, service, appConfig, stubControllerComponents())
 
   private val facts = TraderKnownFactsResponse(
     vatRegNumber = 123456789,
@@ -72,6 +77,9 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
 
   private def callEndpoint() =
     controller.getTraderKnownFacts()(FakeRequest(GET, "/traders/getTraderKnownFacts"))
+
+  private def callClientListStatusEndpoint(): Future[Result] =
+    controller.getClientListDownloadStatus()(FakeRequest(GET, "/client-list-status"))
 
   "EuVatCacheController.getKnownFacts" should {
 
@@ -103,6 +111,66 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
 
       status(result)        shouldBe OK
       contentAsJson(result) shouldBe Json.toJson(facts.copy(vatRegNumber = 0))
+    }
+  }
+
+  "EuVatCacheController.getClientListDownloadStatus" should {
+
+    "return 200 with status -1 when an update is required" in {
+      val response = ClientListDownloadStatusResponse("-1")
+
+      when(service.getClientListDownloadStatus(any[String], any[String], any[Int])(any[HeaderCarrier]))
+        .thenReturn(Future.successful(response))
+
+      val result = callClientListStatusEndpoint()
+
+      status(result)        shouldBe OK
+      contentAsJson(result) shouldBe Json.obj("status" -> "-1")
+    }
+
+    "return 200 with status 0 when an update is in progress" in {
+      val response = ClientListDownloadStatusResponse("0")
+
+      when(service.getClientListDownloadStatus(any[String], any[String], any[Int])(any[HeaderCarrier]))
+        .thenReturn(Future.successful(response))
+
+      val result = callClientListStatusEndpoint()
+
+      status(result)        shouldBe OK
+      contentAsJson(result) shouldBe Json.obj("status" -> "0")
+    }
+
+    "return 200 with status 1 when the last update succeeded" in {
+      val response = ClientListDownloadStatusResponse("1")
+
+      when(service.getClientListDownloadStatus(any[String], any[String], any[Int])(any[HeaderCarrier]))
+        .thenReturn(Future.successful(response))
+
+      val result = callClientListStatusEndpoint()
+
+      status(result)        shouldBe OK
+      contentAsJson(result) shouldBe Json.obj("status" -> "1")
+    }
+
+    "return 200 with status 2 when the last update failed" in {
+      val response = ClientListDownloadStatusResponse("2")
+
+      when(service.getClientListDownloadStatus(any[String], any[String], any[Int])(any[HeaderCarrier]))
+        .thenReturn(Future.successful(response))
+
+      val result = callClientListStatusEndpoint()
+
+      status(result)        shouldBe OK
+      contentAsJson(result) shouldBe Json.obj("status" -> "2")
+    }
+
+    "return an internal server error when the service fails" in {
+      val exception = new RuntimeException("Service unavailable")
+      when(service.getClientListDownloadStatus(any[String], any[String], any[Int])(any[HeaderCarrier]))
+        .thenReturn(Future.failed(exception))
+
+      val result = callClientListStatusEndpoint()
+      status(result) shouldBe INTERNAL_SERVER_ERROR
     }
   }
 }

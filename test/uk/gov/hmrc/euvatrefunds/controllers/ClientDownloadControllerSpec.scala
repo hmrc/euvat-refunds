@@ -41,7 +41,7 @@ class ClientDownloadControllerSpec extends AnyWordSpec with Matchers with Mockit
       override def parser: BodyParser[AnyContent] = stubControllerComponents().parsers.defaultBodyParser
       override protected def executionContext: ExecutionContext = ec
       override def invokeBlock[A](request: Request[A], block: AuthenticatedRequest[A] => Future[Result]): Future[Result] =
-        block(AuthenticatedRequest(request, "credential-123", SessionId("session-123"), identifierName, "agent-456"))
+        block(AuthenticatedRequest(request, "credential-123", SessionId("session-123"), identifierName, "agent-456", isAgent = true))
     }
     new ClientDownloadController(auth, service, stubControllerComponents())
   }
