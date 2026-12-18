@@ -17,7 +17,7 @@
 package uk.gov.hmrc.euvatrefunds.services
 
 import com.typesafe.config.ConfigFactory
-import org.mockito.ArgumentMatchers.*
+import org.mockito.ArgumentMatchers.{eq as mockitoEq, *}
 import org.mockito.Mockito.*
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
@@ -884,7 +884,7 @@ class EuVatCandeServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
     }
   }
 
-  "EuVatCandeService.updateApplicationDetails" should {
+  "EuVatCandeService.updateApplicationDetails and updateEncryptionStatus" should {
     val request = UpdateApplicationDetailsRequest(
       applicationId              = 133,
       applicationLanguage        = "en",
@@ -909,6 +909,46 @@ class EuVatCandeServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
     )
 
     val expectedResponse = UpdateApplicationDetailsResponse(updateSequenceNumber = 32)
+
+    "mask decrypted bank details and preserve the request sequence when updating encryption status" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = false"))
+      val mockCandeConnector: RdsCandeProxyConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector: EuVatStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+      val maskedRequest = request.copy(
+        ibanCode         = Some("******3210"),
+        bicCode          = Some("******7890"),
+        encryptionStatus = Some("M")
+      )
+
+      when(mockCandeConnector.updateApplicationDetails(maskedRequest)(hc))
+        .thenReturn(Future.successful(expectedResponse))
+
+      service.updateEncryptionStatus(request, Some("9876543210"), Some("1234567890")).futureValue shouldBe expectedResponse
+
+      verify(mockCandeConnector).updateApplicationDetails(maskedRequest)(hc)
+      verify(mockStubsConnector, never()).updateApplicationDetails(any())(any())
+    }
+
+    "route encryption status updates through the stubs connector when configured" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = true"))
+      val mockCandeConnector: RdsCandeProxyConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector: EuVatStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+      val maskedRequest = request.copy(
+        ibanCode         = Some("******3210"),
+        bicCode          = Some("******7890"),
+        encryptionStatus = Some("M")
+      )
+
+      when(mockStubsConnector.updateApplicationDetails(maskedRequest)(hc))
+        .thenReturn(Future.successful(expectedResponse))
+
+      service.updateEncryptionStatus(request, Some("9876543210"), Some("1234567890")).futureValue shouldBe expectedResponse
+
+      verify(mockStubsConnector).updateApplicationDetails(maskedRequest)(hc)
+      verify(mockCandeConnector, never()).updateApplicationDetails(any())(any())
+    }
 
     "return the response from the rds cande connector" in {
       lazy val configuration: Configuration =
@@ -1752,6 +1792,39 @@ class EuVatCandeServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
     }
   }
 
+  "EuVatCandeService.updateApplicationVersion" should {
+    val request = UpdateApplicationVersionRequest(applicationId = 133L, updateSequenceNumber = 30)
+    val response = UpdateApplicationVersionResponse(LocalDateTime.of(2026, 12, 3, 12, 0), 31)
+
+    "use the rds cande connector when stubbing is disabled" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = false"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      when(mockCandeConnector.updateApplicationVersion(request)(hc))
+        .thenReturn(Future.successful(response))
+
+      service.updateApplicationVersion(request).futureValue shouldBe response
+      verify(mockCandeConnector, times(1)).updateApplicationVersion(request)(hc)
+      verifyNoInteractions(mockStubsConnector)
+    }
+
+    "use the stubs connector when stubbing is enabled" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = true"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      when(mockStubsConnector.updateApplicationVersion(request)(hc))
+        .thenReturn(Future.successful(response))
+
+      service.updateApplicationVersion(request).futureValue shouldBe response
+      verify(mockStubsConnector, times(1)).updateApplicationVersion(request)(hc)
+      verifyNoInteractions(mockCandeConnector)
+    }
+  }
+
   "EuVatCandeService.getSubmissionDateTime" should {
     val response = SubmissionDateResponse("2025-01-31")
 
@@ -1779,6 +1852,75 @@ class EuVatCandeServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
 
       service.getSubmissionDateTime(133L).futureValue shouldBe response
       verify(mockStubsConnector, times(1)).getSubmissionDateTime(any[Long]())(any())
+    }
+  }
+
+  "EuVatCandeService.updateSubmissionSuccess" should {
+
+    val request = UpdateSubmissionSuccessRequest(
+      applicationId        = 1L,
+      applicationStatus    = "D",
+      submitterId          = "na",
+      submitterType        = "na",
+      updateSequenceNumber = 2
+    )
+
+    val response = UpdateSubmissionSuccessResponse(3)
+
+    "return the response from the rds cande connector" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = false"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      when(mockCandeConnector.updateSubmissionSuccess(mockitoEq(request))(any[HeaderCarrier]()))
+        .thenReturn(Future.successful(response))
+
+      service.updateSubmissionSuccess(request).futureValue shouldBe response
+      verifyNoInteractions(mockStubsConnector)
+    }
+
+    "propagate errors from the rds cande connector" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = false"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      val errorMessage = "Cande RDS failure"
+      when(mockCandeConnector.updateSubmissionSuccess(any())(any[HeaderCarrier]()))
+        .thenReturn(Future.failed(new RuntimeException(errorMessage)))
+
+      val error = the[RuntimeException] thrownBy service.updateSubmissionSuccess(request).futureValue
+      error.getMessage should include(errorMessage)
+      verifyNoInteractions(mockStubsConnector)
+    }
+
+    "return the response from the stubs connector" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = true"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      when(mockStubsConnector.updateSubmissionSuccess(mockitoEq(request))(any[HeaderCarrier]()))
+        .thenReturn(Future.successful(response))
+
+      service.updateSubmissionSuccess(request).futureValue shouldBe response
+      verifyNoInteractions(mockCandeConnector)
+    }
+
+    "propagate errors from the stubs connector" in {
+      val configuration = Configuration(ConfigFactory.parseString("feature-switch.rds-cande-stubbed = true"))
+      val mockCandeConnector = mock[RdsCandeProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val service = new EuVatCandeService(mockCandeConnector, mockStubsConnector, configuration)
+
+      val errorMessage = "Stubs failure"
+      when(mockStubsConnector.updateSubmissionSuccess(any())(any[HeaderCarrier]()))
+        .thenReturn(Future.failed(new RuntimeException(errorMessage)))
+
+      val error = the[RuntimeException] thrownBy service.updateSubmissionSuccess(request).futureValue
+      error.getMessage should include(errorMessage)
+      verifyNoInteractions(mockCandeConnector)
     }
   }
 
