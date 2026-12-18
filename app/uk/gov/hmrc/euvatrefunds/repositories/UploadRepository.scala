@@ -20,7 +20,7 @@ import com.mongodb.ErrorCategory
 import org.mongodb.scala.MongoWriteException
 import org.mongodb.scala.model.Filters.{and, equal}
 import org.mongodb.scala.model.Indexes.ascending
-import org.mongodb.scala.model.Updates.unset
+import org.mongodb.scala.model.Updates.{combine, set, unset}
 import org.mongodb.scala.model.{IndexModel, IndexOptions}
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.models.upload.{FileStatus, UploadRecord}
@@ -77,6 +77,18 @@ class UploadRepository @Inject() (
       .updateOne(byUploadId(uploadId), unset("fileContent"))
       .toFuture()
       .map(_.getModifiedCount == 1)
+
+  def storeAttachmentNumber(uploadId: String, attachmentNumber: Int): Future[Boolean] =
+    collection
+      .updateOne(byUploadId(uploadId), combine(unset("fileContent"), set("attachmentNumber", attachmentNumber)))
+      .toFuture()
+      .map(_.getModifiedCount == 1)
+
+  def deleteByAttachmentNumber(applicationId: Long, attachmentNumber: Int): Future[Boolean] =
+    collection
+      .deleteOne(and(byApplicationId(applicationId), byAttachmentNumber(attachmentNumber)))
+      .toFuture()
+      .map(_.getDeletedCount > 0)
 
   /*
    * Used when initiating an upload.
@@ -156,6 +168,8 @@ class UploadRepository @Inject() (
   private def byApplicationId(applicationId: Long) = equal("applicationId", applicationId)
 
   private def byReference(reference: String) = equal("reference", reference)
+
+  private def byAttachmentNumber(attachmentNumber: Int) = equal("attachmentNumber", attachmentNumber)
 
   private val awaitingUpload = equal("fileStatus", FileStatus.AwaitingUpload.jsonValue)
 

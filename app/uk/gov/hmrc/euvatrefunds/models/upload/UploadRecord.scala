@@ -37,7 +37,8 @@ final case class UploadRecord(
   failureDetails: Option[FailureDetails],
   fileContent: Option[Array[Byte]],
   createdAt: Instant,
-  updatedAt: Instant
+  updatedAt: Instant,
+  attachmentNumber: Option[Int] = None
 )
 
 object UploadRecord:
@@ -86,7 +87,8 @@ object UploadRecord:
       (__ \ "failureDetails").formatNullable[FailureDetails] and
       (__ \ "fileContent").formatNullable[Array[Byte]] and
       (__ \ "createdAt").format[Instant] and
-      (__ \ "updatedAt").format[Instant]
+      (__ \ "updatedAt").format[Instant] and
+      (__ \ "attachmentNumber").formatNullable[Int]
   )(UploadRecord.apply, Tuple.fromProductTyped)
 
   given OFormat[UploadRecord] =
