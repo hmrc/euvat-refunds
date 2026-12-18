@@ -32,7 +32,8 @@ class AuthenticatedRequestSpec extends AnyWordSpec with Matchers {
         credId          = "cred-123",
         sessionId       = SessionId("session-xyz"),
         identifierName  = "VatRegNo",
-        identifierValue = "999108"
+        identifierValue = "999108",
+        isAgent         = false
       )
 
       authReq.method shouldBe "GET"
@@ -45,7 +46,8 @@ class AuthenticatedRequestSpec extends AnyWordSpec with Matchers {
         credId          = "cred-999",
         sessionId       = SessionId("session-abc"),
         identifierName  = "VatRegNo",
-        identifierValue = "999108"
+        identifierValue = "999108",
+        isAgent         = false
       )
 
       authReq.credId          shouldBe "cred-999"
@@ -59,10 +61,11 @@ class AuthenticatedRequestSpec extends AnyWordSpec with Matchers {
         credId          = "cred-111",
         sessionId       = SessionId("session-222"),
         identifierName  = "VatRegNo",
-        identifierValue = "999108"
+        identifierValue = "999108",
+        isAgent         = false
       )
 
-      authReq.sessionData shouldBe s"credId = cred-111, sessionId = $SessionId(session-222), identifierName = VatRegNo, identifierValue = 999108"
+      authReq.sessionData shouldBe s"credId = cred-111, sessionId = $SessionId(session-222), identifierName = VatRegNo, identifierValue = 999108, isAgent = false"
     }
   }
 }

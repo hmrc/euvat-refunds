@@ -20,17 +20,17 @@ import com.google.inject.Inject
 import play.api.Logging
 import play.api.libs.json.Json
 import play.api.mvc.{Action, AnyContent, ControllerComponents}
-import uk.gov.hmrc.euvatrefunds.actions.{AgentAction, AuthAction}
+import uk.gov.hmrc.euvatrefunds.actions.AuthAction
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.services.EuVatCacheService
+import uk.gov.hmrc.http.UnauthorizedException
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 
-import scala.concurrent.ExecutionContext
+import scala.concurrent.{ExecutionContext, Future}
 
 class EuVatCacheController @Inject() (
   authorise: AuthAction,
   service: EuVatCacheService,
-  isAgent: AgentAction,
   appConfig: AppConfig,
   val cc: ControllerComponents
 )(implicit ec: ExecutionContext)
@@ -45,16 +45,18 @@ class EuVatCacheController @Inject() (
     }
 
   def getClientListDownloadStatus: Action[AnyContent] =
-    (authorise andThen isAgent).async { implicit request =>
-      service
-        .getClientListDownloadStatus(
-          request.credId,
-          appConfig.serviceName,
-          appConfig.gracePeriodSeconds
-        )
-        .map(response => Ok(Json.toJson(response)))
-        .recover { case ex: Exception =>
-          logger.error("Error while retrieving client list download status", ex)
-          InternalServerError("Failed to retrieve client list download status")
-        }
+    authorise.async { implicit request =>
+      if !request.isAgent then Future.failed(UnauthorizedException("User is not an agent"))
+      else
+        service
+          .getClientListDownloadStatus(
+            request.credId,
+            appConfig.serviceName,
+            appConfig.gracePeriodSeconds
+          )
+          .map(response => Ok(Json.toJson(response)))
+          .recover { case ex: Exception =>
+            logger.error("Error while retrieving client list download status", ex)
+            InternalServerError("Failed to retrieve client list download status")
+          }
     }
