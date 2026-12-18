@@ -43,7 +43,7 @@ class EuVatCacheService @Inject() (
   def getClientListDownloadStatus(
     credentialId: String,
     serviceName: String,
-    gracePeriod: Int = 14400
+    gracePeriod: Int
   )(implicit hc: HeaderCarrier): Future[ClientListDownloadStatusResponse] = {
     if (cacheStubbed) {
       euVatStubsConnector.getClientListDownloadStatus(
