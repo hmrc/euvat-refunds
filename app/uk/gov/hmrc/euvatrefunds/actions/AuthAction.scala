@@ -38,41 +38,19 @@ class DefaultAuthAction @Inject() (
     with AuthorisedFunctions
     with Logging:
 
-  private def usingSupportedAffinityAndEnrolments(
+  private def checkForSupportedEnrolment(
     affinityGroup: AffinityGroup,
     enrolments: Enrolments
-  ): (Boolean, String, String) = {
-
-    // enrolment → identifier name
-    val requiredIdentifiers: Map[String, String] = Map(
-      "HMRC-EU-REF-ORG" -> "VATRegNo",
-      "HMCE-VAT-AGNT"   -> "AgentRefNo",
-      "HMRC-NOVRN-AGNT" -> "VATAgentRefNo"
-    )
-
-    // allowed enrolments per affinity group
-    val allowedKeys: Set[String] = affinityGroup match {
-      case AffinityGroup.Organisation | AffinityGroup.Individual => Set("HMRC-EU-REF-ORG")
-      case AffinityGroup.Agent                                   => Set("HMCE-VAT-AGNT", "HMRC-NOVRN-AGNT")
-      case _                                                     => Set.empty[String]
-    }
-
-    // find matching enrolment + identifier
-    val identifiers: Option[(String, String)] =
-      enrolments.enrolments.collectFirst {
-        case enrol if enrol.isActivated && allowedKeys.contains(enrol.key) =>
-          requiredIdentifiers.get(enrol.key).flatMap { requiredIdName =>
-            enrol.identifiers
-              .find(id => id.key == requiredIdName && id.value.trim.nonEmpty)
-              .map(id => (requiredIdName, id.value))
-          }
-      }.flatten
-
-    identifiers match {
-      case Some((idName, idValue)) => (true, idName, idValue)
-      case None                    => throw new UnauthorizedException("Missing or empty enrolment identifier")
-    }
-  }
+  ): Option[EnrolmentIdentifier] =
+    enrolments.enrolments
+      .collectFirst:
+        case e @ Enrolment("HMRC-EU-REF-ORG", _, _, _) if e.isActivated && affinityGroup != AffinityGroup.Agent =>
+          e.identifiers.find(id => id.key == "VATRegNo" && id.value.trim.nonEmpty)
+        case e @ Enrolment("HMCE-VAT-AGNT", _, _, _) if e.isActivated && affinityGroup == AffinityGroup.Agent =>
+          e.identifiers.find(id => id.key == "AgentRefNo" && id.value.trim.nonEmpty)
+        case e @ Enrolment("HMRC-NOVRN-AGNT", _, _, _) if e.isActivated && affinityGroup == AffinityGroup.Agent =>
+          e.identifiers.find(id => id.key == "VATAgentRefNo" && id.value.trim.nonEmpty)
+      .flatten
 
   override def invokeBlock[A](
     request: Request[A],
@@ -86,18 +64,19 @@ class DefaultAuthAction @Inject() (
     authorised()
       .retrieve(Retrievals.affinityGroup and Retrievals.credentials and Retrievals.allEnrolments) {
         case Some(affinityGroup) ~ Some(credentials) ~ enrolments =>
-          val (isValid, idKey, idValue) = usingSupportedAffinityAndEnrolments(affinityGroup, enrolments)
-
-          block(
-            AuthenticatedRequest(
-              request,
-              credentials.providerId,
-              sessionId,
-              idKey,
-              idValue,
-              SubmissionSubmitter.fromAffinityGroup(affinityGroup)
-            )
-          )
+          checkForSupportedEnrolment(affinityGroup, enrolments) match
+            case None => throw new UnauthorizedException("Unable to retrieve required auth values")
+            case Some(supportedIdentifier) =>
+              block(
+                AuthenticatedRequest(
+                  request         = request,
+                  credId          = credentials.providerId,
+                  sessionId       = sessionId,
+                  identifierName  = supportedIdentifier.key,
+                  identifierValue = supportedIdentifier.value,
+                  submitter       = SubmissionSubmitter.fromAffinityGroup(affinityGroup)
+                )
+              )
         case _ =>
           throw new UnauthorizedException("Unable to retrieve required auth values")
       }

@@ -44,12 +44,12 @@ class ClientDownloadControllerSpec extends AnyWordSpec with Matchers with Mockit
       override def invokeBlock[A](request: Request[A], block: AuthenticatedRequest[A] => Future[Result]): Future[Result] =
         block(
           AuthenticatedRequest(
-            request,
-            "credential-123",
-            SessionId("session-123"),
-            identifierName,
-            "agent-456",
-            SubmissionSubmitter.Agent
+            request         = request,
+            credId          = "credential-123",
+            sessionId       = SessionId("session-123"),
+            identifierName  = identifierName,
+            identifierValue = "agent-456",
+            submitter       = SubmissionSubmitter.Agent
           )
         )
     }

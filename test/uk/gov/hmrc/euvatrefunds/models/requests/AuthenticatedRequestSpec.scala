@@ -76,7 +76,7 @@ class AuthenticatedRequestSpec extends AnyWordSpec with Matchers {
         submitter       = SubmissionSubmitter.Company
       )
 
-      authReq.sessionData shouldBe s"credId = cred-111, sessionId = $SessionId(session-222), identifierName = VatRegNo, identifierValue = 999108"
+      authReq.sessionData shouldBe s"credId = cred-111, sessionId = $SessionId(session-222), identifierName = VatRegNo, identifierValue = 999108, isAgent = false"
     }
   }
 }

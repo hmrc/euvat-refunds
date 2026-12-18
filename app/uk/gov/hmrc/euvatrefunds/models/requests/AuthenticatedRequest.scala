@@ -29,6 +29,8 @@ case class AuthenticatedRequest[A](
   submitter: SubmissionSubmitter
 ) extends WrappedRequest[A](request) {
 
+  def isAgent: Boolean = submitter == SubmissionSubmitter.Agent
+
   lazy val sessionData =
-    s"credId = $credId, sessionId = $sessionId, identifierName = $identifierName, identifierValue = $identifierValue"
+    s"credId = $credId, sessionId = $sessionId, identifierName = $identifierName, identifierValue = $identifierValue, isAgent = $isAgent"
 }

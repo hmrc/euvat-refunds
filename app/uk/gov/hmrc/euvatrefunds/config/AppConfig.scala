@@ -56,3 +56,5 @@ class AppConfig @Inject() (config: Configuration):
   lazy val exemptVatRegistrationNumbers: Set[String] = (refundCanCreateVrns ++ refundCanAmendVrns).toSet
   lazy val helpdeskVrns: Seq[String] = config.getOptional[Seq[String]]("helpdeskVrn.vrns").getOrElse(Seq.empty)
   lazy val lastVatReturnDate: LocalDate = LocalDate.parse(config.get[String]("lastVatReturnDate"), DateTimeFormatter.ofPattern("ddMMyyyy"))
+  lazy val serviceName: String = config.get[String]("euvat.serviceName")
+  lazy val gracePeriodSeconds: Int = config.get[Int]("euvat.gracePeriodSeconds")
