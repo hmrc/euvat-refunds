@@ -1212,4 +1212,37 @@ class EuVatCandeControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
     }
   }
 
+  "EuVatCandeController.getApplicationHeader" should {
+    val response: GetApplicationHeaderResponse = GetApplicationHeaderResponse(
+      ApplicationHeader(
+        applicationId        = 133L,
+        applicationNumber    = Some("XI0000000000815664"),
+        refundingCountryCode = Some("BG"),
+        periodStartDate      = Some(LocalDateTime.of(2026, 1, 1, 0, 0)),
+        periodEndDate        = Some(LocalDateTime.of(2026, 12, 1, 0, 0)),
+        applicationStatus    = Some("D"),
+        applicationVersion   = Some(LocalDateTime.of(2026, 12, 1, 0, 0)),
+        submissionStatus     = Some("S"),
+        updateSequenceNumber = Some(32)
+      )
+    )
+
+    "return 200 with JSON when service returns the application header" in {
+      when(service.getApplicationHeader(any[Long]())(any())).thenReturn(Future.successful(response))
+
+      val result = controller.getApplicationHeader(133L)(FakeRequest(GET, "/get-application-header/133"))
+
+      status(result)        shouldBe OK
+      contentAsJson(result) shouldBe Json.toJson(response)
+    }
+
+    "return 500 when service fails" in {
+      when(service.getApplicationHeader(any[Long]())(any())).thenReturn(Future.failed(new RuntimeException("DB error")))
+
+      val result = controller.getApplicationHeader(133L)(FakeRequest(GET, "/get-application-header/133"))
+
+      status(result) shouldBe INTERNAL_SERVER_ERROR
+    }
+  }
+
 }
