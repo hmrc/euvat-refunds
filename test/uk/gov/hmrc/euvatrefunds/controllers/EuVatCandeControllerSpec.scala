@@ -1213,4 +1213,61 @@ class EuVatCandeControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
     }
   }
 
+  "EuVatCandeController.amendApplication" should {
+    val amendRequest = AmendApplicationRequest(applicationId = 404L, updateSequenceNumber = 4)
+    val amendResponse = AmendApplicationResponse(newApplicationId = 405L, newUpdateSequenceNum = 1)
+
+    "return 200 with JSON when service creates the amendment" in {
+      when(service.amendApplication(any())(any()))
+        .thenReturn(Future.successful(amendResponse))
+
+      val result = controller.amendApplication()(
+        FakeRequest(POST, "/amend-application").withJsonBody(Json.toJson(amendRequest))
+      )
+
+      status(result)        shouldBe OK
+      contentAsJson(result) shouldBe Json.obj("newApplicationId" -> 405, "newUpdateSequenceNum" -> 1)
+    }
+
+    "return 400 when request body is invalid" in {
+      val result = controller.amendApplication()(
+        FakeRequest(POST, "/amend-application").withJsonBody(Json.obj("invalid" -> "body"))
+      )
+
+      status(result)          shouldBe BAD_REQUEST
+      contentAsString(result) shouldBe "Invalid request body"
+    }
+
+    "return 400 when request body is missing" in {
+      val result = controller.amendApplication()(FakeRequest(POST, "/amend-application"))
+
+      status(result)          shouldBe BAD_REQUEST
+      contentAsString(result) shouldBe "Invalid request body"
+    }
+
+    "return 500 when the proxy call fails with an UpstreamErrorResponse" in {
+      when(service.amendApplication(any())(any()))
+        .thenReturn(Future.failed(UpstreamErrorResponse("Lost update", 500)))
+
+      val result = controller.amendApplication()(
+        FakeRequest(POST, "/amend-application").withJsonBody(Json.toJson(amendRequest))
+      )
+
+      status(result)          shouldBe INTERNAL_SERVER_ERROR
+      contentAsString(result) shouldBe "Failed to amend application"
+    }
+
+    "return 500 and log error when DB call fails" in {
+      when(service.amendApplication(any())(any()))
+        .thenReturn(Future.failed(new RuntimeException("DB error")))
+
+      val result = controller.amendApplication()(
+        FakeRequest(POST, "/amend-application").withJsonBody(Json.toJson(amendRequest))
+      )
+
+      status(result)        shouldBe INTERNAL_SERVER_ERROR
+      contentAsString(result) should include("Failed to amend application")
+    }
+  }
+
 }

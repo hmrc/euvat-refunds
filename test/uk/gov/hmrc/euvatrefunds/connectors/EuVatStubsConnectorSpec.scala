@@ -1091,4 +1091,42 @@ class EuVatStubsConnectorSpec
     }
   }
 
+  "EuVatStubsConnector.amendApplication" should {
+    val url = "/euvat-stubs/amend-application"
+    val request = AmendApplicationRequest(applicationId = 404L, updateSequenceNumber = 4)
+    val response = AmendApplicationResponse(newApplicationId = 405L, newUpdateSequenceNum = 1)
+
+    "return the amendment when euvat-stubs returns 200" in {
+      stubFor(
+        post(urlEqualTo(url))
+          .willReturn(aResponse().withStatus(200).withBody(Json.toJson(response).toString))
+      )
+
+      connector.amendApplication(request).futureValue shouldBe response
+    }
+
+    "send the request as JSON in the body" in {
+      stubFor(
+        post(urlEqualTo(url))
+          .willReturn(aResponse().withStatus(200).withBody(Json.toJson(response).toString))
+      )
+
+      connector.amendApplication(request).futureValue
+
+      verify(
+        postRequestedFor(urlEqualTo(url))
+          .withRequestBody(equalToJson(Json.toJson(request).toString))
+      )
+    }
+
+    "return error when euvat-stubs returns 500" in {
+      stubFor(
+        post(urlEqualTo(url))
+          .willReturn(aResponse().withStatus(500))
+      )
+
+      connector.amendApplication(request).failed.futureValue shouldBe a[UpstreamErrorResponse]
+    }
+  }
+
 }

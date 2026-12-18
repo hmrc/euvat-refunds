@@ -218,3 +218,9 @@ class EuVatStubsConnector @Inject() (
     http
       .get(url"$baseUrl/get-submission-datetime/$applicationId")
       .execute[SubmissionDateResponse]
+
+  def amendApplication(request: AmendApplicationRequest)(implicit hc: HeaderCarrier): Future[AmendApplicationResponse] =
+    http
+      .post(url"$baseUrl/amend-application")
+      .withBody(Json.toJson(request))
+      .execute[AmendApplicationResponse]
