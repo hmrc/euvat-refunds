@@ -41,7 +41,7 @@ class AgentClientListControllerSpec extends AnyWordSpec with Matchers with Mocki
       override def parser: BodyParser[AnyContent] = stubControllerComponents().parsers.defaultBodyParser
       override protected def executionContext: ExecutionContext = ec
       override def invokeBlock[A](request: Request[A], block: AuthenticatedRequest[A] => Future[Result]): Future[Result] =
-        block(AuthenticatedRequest(request, "credential", SessionId("session"), identifierName, "identifier"))
+        block(AuthenticatedRequest(request, "credential", SessionId("session"), identifierName, "identifier", isAgent = true))
     }
     new AgentClientListController(auth, service, stubControllerComponents())
   }
