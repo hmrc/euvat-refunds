@@ -24,9 +24,10 @@ case class AuthenticatedRequest[A](
   credId: String,
   sessionId: SessionId,
   identifierName: String,
-  identifierValue: String
+  identifierValue: String,
+  isAgent: Boolean
 ) extends WrappedRequest[A](request) {
 
   lazy val sessionData =
-    s"credId = $credId, sessionId = $sessionId, identifierName = $identifierName, identifierValue = $identifierValue"
+    s"credId = $credId, sessionId = $sessionId, identifierName = $identifierName, identifierValue = $identifierValue, isAgent = $isAgent"
 }

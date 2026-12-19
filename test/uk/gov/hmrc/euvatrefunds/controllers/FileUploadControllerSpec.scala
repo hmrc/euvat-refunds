@@ -68,7 +68,8 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
             credId          = "cred-123",
             sessionId       = SessionId("session-123"),
             identifierName  = "VatRegNo",
-            identifierValue = "999108"
+            identifierValue = "999108",
+            isAgent         = false
           )
 
         block(authenticatedRequest)

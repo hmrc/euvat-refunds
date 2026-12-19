@@ -35,3 +35,5 @@ POST      /:applicationId/uploads/:uploadId/add-attachment                uk.gov
 DELETE    /:applicationId/delete-upload/:reference                        uk.gov.hmrc.euvatrefunds.controllers.FileUploadController.deleteUpload(applicationId: Long, reference: String)
 
 POST      /:applicationId/upscan-callback                                 uk.gov.hmrc.euvatrefunds.controllers.UpscanCallbackController.callback(applicationId: Long)
+
+GET       /client-list-status                                             uk.gov.hmrc.euvatrefunds.controllers.EuVatCacheController.getClientListDownloadStatus

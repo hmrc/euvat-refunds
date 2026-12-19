@@ -24,7 +24,7 @@ import org.scalatest.wordspec.AnyWordSpec
 import play.api.Configuration
 import play.api.libs.json.Json
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
-import uk.gov.hmrc.euvatrefunds.models.responses.{AgentClient, AgentClientList, TraderKnownFactsResponse}
+import uk.gov.hmrc.euvatrefunds.models.responses.{AgentClient, AgentClientList, ClientListDownloadStatusResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.http.test.{HttpClientV2Support, WireMockSupport}
 import uk.gov.hmrc.http.{HeaderCarrier, UpstreamErrorResponse}
 
@@ -106,6 +106,153 @@ class RdsCacheProxyConnectorSpec
 
         connector.getAgentClientList(10, 5).failed.futureValue shouldBe a[Exception]
       }
+    }
+  }
+
+  "RdsCacheProxyConnector.getClientListDownloadStatus" should {
+
+    val credentialId = "cred-123"
+    val serviceName = "EUVAT"
+    val gracePeriod = 14400
+
+    "return -1 when an update is required" in {
+      val expectedResponse = ClientListDownloadStatusResponse("-1")
+
+      stubFor(
+        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+          .withQueryParam("credentialId", equalTo(credentialId))
+          .withQueryParam("serviceName", equalTo(serviceName))
+          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+          .willReturn(
+            aResponse()
+              .withStatus(200)
+              .withHeader("Content-Type", "application/json")
+              .withBody(Json.toJson(expectedResponse).toString)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .futureValue shouldBe expectedResponse
+    }
+
+    "return 0 when an update is in progress" in {
+      val expectedResponse = ClientListDownloadStatusResponse("0")
+
+      stubFor(
+        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+          .withQueryParam("credentialId", equalTo(credentialId))
+          .withQueryParam("serviceName", equalTo(serviceName))
+          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+          .willReturn(
+            aResponse()
+              .withStatus(200)
+              .withHeader("Content-Type", "application/json")
+              .withBody(Json.toJson(expectedResponse).toString)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .futureValue shouldBe expectedResponse
+    }
+
+    "return 1 when the last update succeeded" in {
+      val expectedResponse = ClientListDownloadStatusResponse("1")
+
+      stubFor(
+        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+          .withQueryParam("credentialId", equalTo(credentialId))
+          .withQueryParam("serviceName", equalTo(serviceName))
+          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+          .willReturn(
+            aResponse()
+              .withStatus(200)
+              .withHeader("Content-Type", "application/json")
+              .withBody(Json.toJson(expectedResponse).toString)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .futureValue shouldBe expectedResponse
+    }
+
+    "return 2 when the last update failed" in {
+      val expectedResponse = ClientListDownloadStatusResponse("2")
+
+      stubFor(
+        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+          .withQueryParam("credentialId", equalTo(credentialId))
+          .withQueryParam("serviceName", equalTo(serviceName))
+          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+          .willReturn(
+            aResponse()
+              .withStatus(200)
+              .withHeader("Content-Type", "application/json")
+              .withBody(Json.toJson(expectedResponse).toString)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .futureValue shouldBe expectedResponse
+    }
+
+    "pass a custom grace period to rds-datacache-proxy" in {
+      val customGracePeriod = 3600
+      val expectedResponse = ClientListDownloadStatusResponse("1")
+
+      stubFor(
+        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+          .withQueryParam("credentialId", equalTo(credentialId))
+          .withQueryParam("serviceName", equalTo(serviceName))
+          .withQueryParam("gracePeriod", equalTo(customGracePeriod.toString))
+          .willReturn(
+            aResponse()
+              .withStatus(200)
+              .withHeader("Content-Type", "application/json")
+              .withBody(Json.toJson(expectedResponse).toString)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, customGracePeriod)
+        .futureValue shouldBe expectedResponse
+    }
+
+    "propagate an error when rds-datacache-proxy returns 404" in {
+      stubFor(
+        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+          .withQueryParam("credentialId", equalTo(credentialId))
+          .withQueryParam("serviceName", equalTo(serviceName))
+          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+          .willReturn(
+            aResponse().withStatus(404)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .failed
+        .futureValue shouldBe a[UpstreamErrorResponse]
+    }
+
+    "propagate an error when rds-datacache-proxy returns 500" in {
+      stubFor(
+        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+          .withQueryParam("credentialId", equalTo(credentialId))
+          .withQueryParam("serviceName", equalTo(serviceName))
+          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+          .willReturn(
+            aResponse().withStatus(500)
+          )
+      )
+
+      connector
+        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+        .failed
+        .futureValue shouldBe a[UpstreamErrorResponse]
     }
   }
 }
