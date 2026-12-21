@@ -817,4 +817,38 @@ class RdsCandeProxyConnectorSpec
     }
   }
 
+  "RdsCandeProxyConnector.getApplicationHeader" should {
+    val response: GetApplicationHeaderResponse = GetApplicationHeaderResponse(
+      ApplicationHeader(
+        applicationId        = 133L,
+        applicationNumber    = Some("XI0000000000815664"),
+        refundingCountryCode = Some("BG"),
+        periodStartDate      = Some(LocalDateTime.of(2026, 1, 1, 0, 0)),
+        periodEndDate        = Some(LocalDateTime.of(2026, 12, 1, 0, 0)),
+        applicationStatus    = Some("D"),
+        applicationVersion   = Some(LocalDateTime.of(2026, 12, 1, 0, 0)),
+        submissionStatus     = Some("S"),
+        updateSequenceNumber = Some(32)
+      )
+    )
+
+    "return the application header when rds-cande-proxy returns 200" in {
+      stubFor(
+        get(urlEqualTo("/rds-cande-proxy/euvat/get-application-header/133"))
+          .willReturn(aResponse().withStatus(200).withBody(Json.toJson(response).toString))
+      )
+
+      connector.getApplicationHeader(133L).futureValue shouldBe response
+    }
+
+    "return error when rds-cande-proxy returns 500" in {
+      stubFor(
+        get(urlEqualTo("/rds-cande-proxy/euvat/get-application-header/133"))
+          .willReturn(aResponse().withStatus(500))
+      )
+
+      connector.getApplicationHeader(133L).failed.futureValue shouldBe a[UpstreamErrorResponse]
+    }
+  }
+
 }
