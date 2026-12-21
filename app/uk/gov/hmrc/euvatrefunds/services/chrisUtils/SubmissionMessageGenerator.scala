@@ -42,6 +42,12 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
   private val vatRefundNamespace = "urn:ec.europa.eu:taxud:fiscalis:vatrefund:v1"
   private val commonNamespace = "urn:ec.europa.eu:taxud:fiscalis:common:v1"
   private val chrisNamespace = "http://www.hmrc.gov.uk/ChRIS/Envelope/2"
+  private val namespacePrefixes = Map(
+    messageNamespace   -> "msg",
+    vatRefundNamespace -> "vr",
+    commonNamespace    -> "cm",
+    chrisNamespace     -> "chris"
+  )
   private val dateFormatter = format.DateTimeFormatter.ISO_LOCAL_DATE
   private val dateTimeFormatter = format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
 
@@ -88,25 +94,22 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     messageId: String
   ): String = {
     val document = newDocument()
-    val root = document.createElementNS(messageNamespace, "msg:FiscalisMessage")
-    root.setAttribute("xmlns:msg", messageNamespace)
-    root.setAttribute("xmlns:vr", vatRefundNamespace)
-    root.setAttribute("xmlns:cm", commonNamespace)
+    val root = createRoot(document, messageNamespace, "FiscalisMessage", Seq(messageNamespace, vatRefundNamespace, commonNamespace))
     document.appendChild(root)
 
-    val header = append(document, root, messageNamespace, "msg:Header")
-    text(document, header, messageNamespace, "msg:OriginatingCountry", originatingCountry)
-    text(document, header, messageNamespace, "msg:DestinationCountries", refundCountry(application))
-    text(document, header, messageNamespace, "msg:MessageId", messageId)
-    application.correlationId.filter(_.trim.nonEmpty).foreach(id => text(document, header, messageNamespace, "msg:CorrelationId", id))
-    text(document, header, messageNamespace, "msg:Timestamp", dateTime(applicationVersion))
+    val header = append(document, root, "Header")
+    text(document, header, "OriginatingCountry", originatingCountry)
+    text(document, header, "DestinationCountries", refundCountry(application))
+    text(document, header, "MessageId", messageId)
+    application.correlationId.filter(_.trim.nonEmpty).foreach(id => text(document, header, "CorrelationId", id))
+    text(document, header, "Timestamp", dateTime(applicationVersion))
     application.applicationLanguage
       .filter(_.trim.nonEmpty)
-      .foreach(language => text(document, header, messageNamespace, "msg:Language", language.take(2).toLowerCase))
+      .foreach(language => text(document, header, "Language", language.take(2).toLowerCase))
 
-    val body = append(document, root, messageNamespace, "msg:Body")
+    val body = append(document, root, "Body")
     body.setAttribute("applicationId", application.applicationId.toString)
-    val applicationElement = append(document, body, vatRefundNamespace, "vr:VATRefundApplication")
+    val applicationElement = appendInNamespace(document, body, vatRefundNamespace, "VATRefundApplication")
     appendApplicationReference(document, applicationElement, application, applicationVersion)
     appendApplicant(document, applicationElement, application, applicantKnownFacts, originatingCountry)
     appendRepresentative(document, applicationElement, application, agentKnownFacts)
@@ -127,10 +130,10 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     application: SubmissionApplicationDetails,
     applicationVersion: LocalDateTime
   ): Unit = {
-    val reference = append(document, parent, vatRefundNamespace, "vr:ApplicationReference")
-    text(document, reference, vatRefundNamespace, "vr:ReferenceNumber", required(application.applicationNumber, "application number"))
-    text(document, reference, vatRefundNamespace, "vr:RefundingCountryCode", refundCountry(application))
-    text(document, reference, vatRefundNamespace, "vr:Version", dateTime(applicationVersion))
+    val reference = append(document, parent, "ApplicationReference")
+    text(document, reference, "ReferenceNumber", required(application.applicationNumber, "application number"))
+    text(document, reference, "RefundingCountryCode", refundCountry(application))
+    text(document, reference, "Version", dateTime(applicationVersion))
   }
 
   private def appendApplicant(
@@ -140,18 +143,13 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     knownFacts: Option[TraderKnownFactsResponse],
     originatingCountry: String
   ): Unit = {
-    val applicant = append(document, parent, vatRefundNamespace, "vr:Applicant")
+    val applicant = append(document, parent, "Applicant")
     appendTrader(document, applicant, knownFacts, "applicant", application.applicantTelephoneNumber)
-    text(document, applicant, vatRefundNamespace, "vr:CountryCode", originatingCountry)
-    val id = append(document, applicant, vatRefundNamespace, "vr:EUTraderID")
-    val vat = text(document,
-                   id,
-                   vatRefundNamespace,
-                   "vr:VATIdentificationNumber",
-                   required(application.applicantVatRegNumber, "applicant VAT registration number")
-                  )
+    text(document, applicant, "CountryCode", originatingCountry)
+    val id = append(document, applicant, "EUTraderID")
+    val vat = text(document, id, "VATIdentificationNumber", required(application.applicantVatRegNumber, "applicant VAT registration number"))
     vat.setAttribute("issuedBy", originatingCountry)
-    text(document, applicant, vatRefundNamespace, "vr:EmailAddress", required(application.applicantEmailAddress, "applicant email address"))
+    text(document, applicant, "EmailAddress", required(application.applicantEmailAddress, "applicant email address"))
   }
 
   private def appendRepresentative(
@@ -161,11 +159,11 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     knownFacts: Option[TraderKnownFactsResponse]
   ): Unit =
     application.representativeId.foreach { representativeId =>
-      val representative = append(document, parent, vatRefundNamespace, "vr:Representative")
+      val representative = append(document, parent, "Representative")
       appendTrader(document, representative, knownFacts, "agent", application.representativeTelephoneNum)
-      text(document, representative, vatRefundNamespace, "vr:CountryCode", required(application.representativeCountry, "agent country"))
-      text(document, representative, vatRefundNamespace, "vr:EmailAddress", required(application.representativeEmailAddress, "agent email address"))
-      val id = text(document, representative, vatRefundNamespace, "vr:RepresentativeID", representativeId)
+      text(document, representative, "CountryCode", required(application.representativeCountry, "agent country"))
+      text(document, representative, "EmailAddress", required(application.representativeEmailAddress, "agent email address"))
+      val id = text(document, representative, "RepresentativeID", representativeId)
       id.setAttribute("issuedBy", required(application.representativeCountry, "agent country"))
       id.setAttribute("identificationType", required(application.representativeIdType, "agent identification type"))
     }
@@ -178,13 +176,13 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     telephoneNumber: Option[String]
   ): Unit = {
     val (name, address) = traderDetails(knownFacts, traderDescription)
-    val nameElement = append(document, parent, vatRefundNamespace, "vr:Name")
-    text(document, nameElement, commonNamespace, "cm:NameFree", name)
-    text(document, parent, vatRefundNamespace, "vr:AddressFree", address)
+    val nameElement = append(document, parent, "Name")
+    textInNamespace(document, nameElement, commonNamespace, "NameFree", name)
+    text(document, parent, "AddressFree", address)
     telephoneNumber
       .map(_.trim)
       .filter(_.nonEmpty)
-      .foreach(phone => text(document, parent, vatRefundNamespace, "vr:TelephoneNumber", normalizePhoneNumber(phone)))
+      .foreach(phone => text(document, parent, "TelephoneNumber", normalizePhoneNumber(phone)))
   }
 
   private def traderDetails(knownFacts: Option[TraderKnownFactsResponse], traderDescription: String): (String, String) =
@@ -206,9 +204,9 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     }
 
   private def appendRefundPeriod(document: Document, parent: Element, application: SubmissionApplicationDetails): Unit = {
-    val period = append(document, parent, vatRefundNamespace, "vr:RefundPeriod")
-    text(document, period, commonNamespace, "cm:StartDate", date(required(application.periodStartDate, "refund period start date")))
-    text(document, period, commonNamespace, "cm:EndDate", date(required(application.periodEndDate, "refund period end date")))
+    val period = append(document, parent, "RefundPeriod")
+    textInNamespace(document, period, commonNamespace, "StartDate", date(required(application.periodStartDate, "refund period start date")))
+    textInNamespace(document, period, commonNamespace, "EndDate", date(required(application.periodEndDate, "refund period end date")))
   }
 
   private def appendBusinessDescription(document: Document, parent: Element, application: SubmissionApplicationDetails): Unit = {
@@ -218,17 +216,17 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
       application.businessActivityCode3
     ).flatten.map(_.trim).filter(_.nonEmpty)
     if (activityCodes.isEmpty) throw new IllegalStateException("At least one business activity code is required")
-    val description = append(document, parent, vatRefundNamespace, "vr:BusinessDescription")
-    activityCodes.foreach(code => text(document, description, vatRefundNamespace, "vr:BusinessActivity", code))
+    val description = append(document, parent, "BusinessDescription")
+    activityCodes.foreach(code => text(document, description, "BusinessActivity", code))
   }
 
   private def appendBankAccount(document: Document, parent: Element, application: SubmissionApplicationDetails): Unit = {
-    val bank = append(document, parent, vatRefundNamespace, "vr:DetailedBankAccount")
-    text(document, bank, vatRefundNamespace, "vr:OwnerName", required(application.bankAccountOwnerName, "bank account owner name"))
-    text(document, bank, vatRefundNamespace, "vr:OwnerType", bankAccountOwnerType(application.bankAccountOwnerType))
-    text(document, bank, vatRefundNamespace, "vr:IBAN", required(application.ibanCode, "bank IBAN"))
-    text(document, bank, vatRefundNamespace, "vr:BIC", required(application.bicCode, "bank BIC"))
-    text(document, bank, vatRefundNamespace, "vr:Currency", required(application.bankAccountCurrencyCode, "bank account currency"))
+    val bank = append(document, parent, "DetailedBankAccount")
+    text(document, bank, "OwnerName", required(application.bankAccountOwnerName, "bank account owner name"))
+    text(document, bank, "OwnerType", bankAccountOwnerType(application.bankAccountOwnerType))
+    text(document, bank, "IBAN", required(application.ibanCode, "bank IBAN"))
+    text(document, bank, "BIC", required(application.bicCode, "bank BIC"))
+    text(document, bank, "Currency", required(application.bankAccountCurrencyCode, "bank account currency"))
   }
 
   private def appendImport(
@@ -238,18 +236,18 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     sequenceNumber: Int,
     application: SubmissionApplicationDetails
   ): Unit = {
-    val information = append(document, parent, vatRefundNamespace, "vr:ImportInformation")
-    text(document, information, vatRefundNamespace, "vr:SequenceNumber", sequenceNumber.toString)
+    val information = append(document, parent, "ImportInformation")
+    text(document, information, "SequenceNumber", sequenceNumber.toString)
     if (
       item.hasSadReferenceNumber.exists { value =>
         value.trim.equalsIgnoreCase("Y") || value.trim.equalsIgnoreCase("true")
       }
     ) {
-      text(document, information, vatRefundNamespace, "vr:ReferenceNumber", required(item.sadReferenceNumber, "import SAD reference number"))
+      text(document, information, "ReferenceNumber", required(item.sadReferenceNumber, "import SAD reference number"))
     } else {
-      text(document, information, vatRefundNamespace, "vr:ReferenceInformation", required(item.referenceInformation, "import reference information"))
+      text(document, information, "ReferenceInformation", required(item.referenceInformation, "import reference information"))
     }
-    text(document, information, vatRefundNamespace, "vr:IssuingDate", date(required(item.issuingDate, "import issuing date")))
+    text(document, information, "IssuingDate", date(required(item.issuingDate, "import issuing date")))
     appendSupplier(
       document,
       information,
@@ -284,7 +282,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     sequenceNumber: Int,
     application: SubmissionApplicationDetails
   ): Unit = {
-    val information = append(document, parent, vatRefundNamespace, "vr:PurchaseInformation")
+    val information = append(document, parent, "PurchaseInformation")
     information.setAttribute(
       "simplifiedInvoice",
       item.simplifiedInvoiceIndicator.map(_.trim.toLowerCase) match {
@@ -293,9 +291,9 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
         case _                                => throw new IllegalStateException("Purchase simplified invoice indicator is missing or invalid")
       }
     )
-    text(document, information, vatRefundNamespace, "vr:SequenceNumber", sequenceNumber.toString)
-    text(document, information, vatRefundNamespace, "vr:ReferenceNumber", required(item.invoiceNumber, "purchase invoice number"))
-    text(document, information, vatRefundNamespace, "vr:IssuingDate", date(required(item.invoiceDate, "purchase invoice date")))
+    text(document, information, "SequenceNumber", sequenceNumber.toString)
+    text(document, information, "ReferenceNumber", required(item.invoiceNumber, "purchase invoice number"))
+    text(document, information, "IssuingDate", date(required(item.invoiceDate, "purchase invoice date")))
     appendPurchaseSupplier(document, information, item, application)
     appendGoodsDescription(
       document,
@@ -324,9 +322,9 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     addressLine3: Option[String],
     countryCode: String
   ): Unit = {
-    val supplier = append(document, parent, vatRefundNamespace, "vr:Supplier")
+    val supplier = append(document, parent, "Supplier")
     appendSupplierBase(document, supplier, name, Seq(addressLine1, addressLine2, addressLine3))
-    text(document, supplier, vatRefundNamespace, "vr:CountryCode", countryCode.trim.toUpperCase)
+    text(document, supplier, "CountryCode", countryCode.trim.toUpperCase)
   }
 
   private def appendPurchaseSupplier(
@@ -335,33 +333,32 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     item: SubmissionPurchaseDetails,
     application: SubmissionApplicationDetails
   ): Unit = {
-    val supplier = append(document, parent, vatRefundNamespace, "vr:EUSupplier")
+    val supplier = append(document, parent, "EUSupplier")
     appendSupplierBase(document, supplier, item.supplierName, Seq(item.supplierAddressLine1, item.supplierAddressLine2, item.supplierAddressLine3))
     val vatNumber = item.supplierVatNumber.map(_.trim).filter(_.nonEmpty)
     val taxIdentifier = item.supplierTaxIdentifier.map(_.trim).filter(_.nonEmpty)
     val country = refundCountryFromCode(application)
-    text(document, supplier, vatRefundNamespace, "vr:CountryCode", country)
+    text(document, supplier, "CountryCode", country)
     (vatNumber, taxIdentifier) match {
       case (Some(number), _) =>
-        val traderId = append(document, supplier, vatRefundNamespace, "vr:EUTraderID")
-        val vat = text(document, traderId, vatRefundNamespace, "vr:VATIdentificationNumber", number)
+        val traderId = append(document, supplier, "EUTraderID")
+        val vat = text(document, traderId, "VATIdentificationNumber", number)
         vat.setAttribute("issuedBy", country)
       case (None, Some(identifier)) =>
-        val traderId = append(document, supplier, vatRefundNamespace, "vr:EUTraderID")
-        val taxId = text(document, traderId, vatRefundNamespace, "vr:TaxReferenceNumber", identifier)
+        val traderId = append(document, supplier, "EUTraderID")
+        val taxId = text(document, traderId, "TaxReferenceNumber", identifier)
         taxId.setAttribute("issuedBy", country)
       case _ => ()
     }
   }
 
   private def appendSupplierBase(document: Document, parent: Element, name: Option[String], addressLines: Seq[Option[String]]): Unit = {
-    val nameElement = append(document, parent, vatRefundNamespace, "vr:Name")
-    text(document, nameElement, commonNamespace, "cm:NameFree", name.map(_.trim).getOrElse(""))
+    val nameElement = append(document, parent, "Name")
+    textInNamespace(document, nameElement, commonNamespace, "NameFree", name.map(_.trim).getOrElse(""))
     text(
       document,
       parent,
-      vatRefundNamespace,
-      "vr:AddressFree",
+      "AddressFree",
       addressLines.flatten.map(_.trim).filter(_.nonEmpty).mkString(" ")
     )
   }
@@ -374,11 +371,11 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     freeText: Option[String],
     application: SubmissionApplicationDetails
   ): Unit = {
-    val goods = append(document, parent, vatRefundNamespace, "vr:GoodsDescription")
-    text(document, goods, vatRefundNamespace, "vr:Code", code)
-    subCode.filter(_.trim.nonEmpty).foreach(value => text(document, goods, vatRefundNamespace, "vr:SubCode", value.trim))
+    val goods = append(document, parent, "GoodsDescription")
+    text(document, goods, "Code", code)
+    subCode.filter(_.trim.nonEmpty).foreach(value => text(document, goods, "SubCode", value.trim))
     freeText.filter(_.trim.nonEmpty).foreach { value =>
-      val description = text(document, goods, vatRefundNamespace, "vr:FreeText", value.trim)
+      val description = text(document, goods, "FreeText", value.trim)
       description.setAttribute("language", application.applicationLanguage.map(_.take(2).toLowerCase).getOrElse("en"))
     }
   }
@@ -391,25 +388,25 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     deductibleVatAmount: BigDecimal,
     currency: String
   ): Unit = {
-    val transaction = append(document, parent, vatRefundNamespace, "vr:TransactionDescription")
-    money(document, transaction, "vr:TaxableAmount", taxableAmount, currency)
-    money(document, transaction, "vr:VATAmount", vatAmount, currency)
-    val deduction = append(document, parent, vatRefundNamespace, "vr:Deduction")
-    money(document, deduction, "vr:DeductibleVATAmount", deductibleVatAmount, currency)
+    val transaction = append(document, parent, "TransactionDescription")
+    money(document, transaction, "TaxableAmount", taxableAmount, currency)
+    money(document, transaction, "VATAmount", vatAmount, currency)
+    val deduction = append(document, parent, "Deduction")
+    money(document, deduction, "DeductibleVATAmount", deductibleVatAmount, currency)
   }
 
   private def money(document: Document, parent: Element, name: String, amount: BigDecimal, currency: String): Unit = {
-    val element = text(document, parent, vatRefundNamespace, name, amount.bigDecimal.stripTrailingZeros.toPlainString)
+    val element = text(document, parent, name, amount.bigDecimal.stripTrailingZeros.toPlainString)
     element.setAttribute("currency", currency.trim.toUpperCase)
   }
 
   private def appendDocumentCopy(document: Document, parent: Element, attachment: SubmissionAttachmentDetails): Unit = {
-    val copy = append(document, parent, vatRefundNamespace, "vr:DocumentCopy")
-    text(document, copy, vatRefundNamespace, "vr:FileType", attachmentMimeType(attachment.fileType))
-    text(document, copy, vatRefundNamespace, "vr:FileName", safeFileName(attachment.fileName))
+    val copy = append(document, parent, "DocumentCopy")
+    text(document, copy, "FileType", attachmentMimeType(attachment.fileType))
+    text(document, copy, "FileName", safeFileName(attachment.fileName))
     attachment.fileDescription
       .filter(_.trim.nonEmpty)
-      .foreach(description => text(document, copy, vatRefundNamespace, "vr:FileDescription", description.trim))
+      .foreach(description => text(document, copy, "FileDescription", description.trim))
   }
 
   private def createEnvelope(
@@ -421,55 +418,48 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     submitter: SubmissionSubmitter
   ): String = {
     val document = newDocument()
-    val root = document.createElementNS(chrisNamespace, "chris:ChRISEnvelope")
-    root.setAttribute("xmlns:chris", chrisNamespace)
-    root.setAttribute("xmlns:msg", messageNamespace)
+    val root = createRoot(document, chrisNamespace, "ChRISEnvelope", Seq(chrisNamespace, messageNamespace))
     document.appendChild(root)
-    text(document, root, chrisNamespace, "chris:EnvelopeVersion", "2.0")
+    text(document, root, "EnvelopeVersion", "2.0")
 
-    val header = append(document, root, chrisNamespace, "chris:Header")
-    text(document, header, chrisNamespace, "chris:MessageClass", "HMRC-EUVAT-REFUND")
-    text(document, header, chrisNamespace, "chris:Qualifier", "request")
-    text(document, header, chrisNamespace, "chris:Function", "submit")
-    val sender = append(document, header, chrisNamespace, "chris:Sender")
-    text(document, sender, chrisNamespace, "chris:System", "Portal")
-    text(document, sender, chrisNamespace, "chris:CorrelatingID", correlationId)
-    text(document, sender, chrisNamespace, "chris:ReceiptDate", dateTime(LocalDateTime.now()))
-    val vendor = append(document, sender, chrisNamespace, "chris:VendorDetails")
-    text(document, vendor, chrisNamespace, "chris:URI", appConfig.chrisVendorUri)
-    text(document, vendor, chrisNamespace, "chris:Name", appConfig.chrisVendorName)
-    text(document, vendor, chrisNamespace, "chris:Product", appConfig.chrisVendorProduct)
-    text(document, vendor, chrisNamespace, "chris:Version", appConfig.chrisVendorVersion)
+    val header = append(document, root, "Header")
+    text(document, header, "MessageClass", "HMRC-EUVAT-REFUND")
+    text(document, header, "Qualifier", "request")
+    text(document, header, "Function", "submit")
+    val sender = append(document, header, "Sender")
+    text(document, sender, "System", "Portal")
+    text(document, sender, "CorrelatingID", correlationId)
+    text(document, sender, "ReceiptDate", dateTime(LocalDateTime.now()))
+    val vendor = append(document, sender, "VendorDetails")
+    text(document, vendor, "URI", appConfig.chrisVendorUri)
+    text(document, vendor, "Name", appConfig.chrisVendorName)
+    text(document, vendor, "Product", appConfig.chrisVendorProduct)
+    text(document, vendor, "Version", appConfig.chrisVendorVersion)
 
-    val body = append(document, root, chrisNamespace, "chris:Body")
-    val request = append(document, body, messageNamespace, "msg:VATRefundRequest")
-    val metadata = append(document, request, messageNamespace, "msg:MetaData")
-    text(document, metadata, messageNamespace, "msg:RefundPeriodEnd", date(required(application.periodEndDate, "refund period end date")))
-    text(document, metadata, messageNamespace, "msg:MessageID", messageId)
-    application.correlationId.filter(_.trim.nonEmpty).foreach(id => text(document, metadata, messageNamespace, "msg:CorrelationId", id))
-    text(document, metadata, messageNamespace, "msg:Submitter", submitter.xmlValue)
-    val vatDetails = append(document, metadata, messageNamespace, "msg:VATRegistrationDetails")
-    text(document,
-         vatDetails,
-         messageNamespace,
-         "msg:TraderVATNumber",
-         required(application.applicantVatRegNumber, "applicant VAT registration number")
-        )
-    application.representativeId.foreach(id => text(document, vatDetails, messageNamespace, "msg:AgentVATNumber", id))
-    val appDetails = append(document, metadata, messageNamespace, "msg:ApplicationDetails")
-    text(document, appDetails, messageNamespace, "msg:ApplicationReference", required(application.applicationNumber, "application number"))
-    text(document, appDetails, messageNamespace, "msg:Amendment", "false")
-    text(document, appDetails, messageNamespace, "msg:RefundCountryCode", refundCountry(application))
+    val body = append(document, root, "Body")
+    val request = appendInNamespace(document, body, messageNamespace, "VATRefundRequest")
+    val metadata = append(document, request, "MetaData")
+    text(document, metadata, "RefundPeriodEnd", date(required(application.periodEndDate, "refund period end date")))
+    text(document, metadata, "MessageID", messageId)
+    application.correlationId.filter(_.trim.nonEmpty).foreach(id => text(document, metadata, "CorrelationId", id))
+    text(document, metadata, "Submitter", submitter.xmlValue)
+    val vatDetails = append(document, metadata, "VATRegistrationDetails")
+    text(document, vatDetails, "TraderVATNumber", required(application.applicantVatRegNumber, "applicant VAT registration number"))
+    application.representativeId.foreach(id => text(document, vatDetails, "AgentVATNumber", id))
+    val appDetails = append(document, metadata, "ApplicationDetails")
+    text(document, appDetails, "ApplicationReference", required(application.applicationNumber, "application number"))
+    text(document, appDetails, "Amendment", "false")
+    text(document, appDetails, "RefundCountryCode", refundCountry(application))
 
     if (attachments.nonEmpty) {
-      val attachmentList = append(document, metadata, messageNamespace, "msg:Attachments")
+      val attachmentList = append(document, metadata, "Attachments")
       attachments.foreach { attachment =>
-        val entry = append(document, attachmentList, messageNamespace, "msg:Attachment")
-        text(document, entry, messageNamespace, "msg:Size", required(attachment.fileSize, "attachment size").toString)
-        text(document, entry, messageNamespace, "msg:Type", attachmentMimeType(attachment.fileType))
+        val entry = append(document, attachmentList, "Attachment")
+        text(document, entry, "Size", required(attachment.fileSize, "attachment size").toString)
+        text(document, entry, "Type", attachmentMimeType(attachment.fileType))
       }
     }
-    text(document, metadata, messageNamespace, "msg:Payload", Base64.getEncoder.encodeToString(createZip(fiscalisXml, attachments)))
+    text(document, metadata, "Payload", Base64.getEncoder.encodeToString(createZip(fiscalisXml, attachments)))
     serialize(document)
   }
 
@@ -579,14 +569,44 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
   private def newDocument(): Document =
     DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument()
 
-  private def append(document: Document, parent: Element, namespace: String, name: String): Element = {
-    val element = document.createElementNS(namespace, name)
+  private def createRoot(document: Document, namespace: String, name: String, declaredNamespaces: Seq[String]): Element = {
+    val element = createElement(document, namespace, name)
+    if (appConfig.includeXmlNamespaces) {
+      declaredNamespaces.foreach { declaredNamespace =>
+        val prefix = namespacePrefixes(declaredNamespace)
+        element.setAttribute(s"xmlns:$prefix", declaredNamespace)
+      }
+    }
+    element
+  }
+
+  private def createElement(document: Document, namespace: String, name: String): Element =
+    if (appConfig.includeXmlNamespaces) {
+      val prefix = namespacePrefixes.getOrElse(namespace, throw new IllegalArgumentException(s"Unsupported XML namespace: $namespace"))
+      document.createElementNS(namespace, s"$prefix:$name")
+    } else document.createElement(name)
+
+  private def append(document: Document, parent: Element, name: String): Element = {
+    val namespace = Option(parent.getNamespaceURI).getOrElse("")
+    val element = createElement(document, namespace, name)
     parent.appendChild(element)
     element
   }
 
-  private def text(document: Document, parent: Element, namespace: String, name: String, value: String): Element = {
-    val element = append(document, parent, namespace, name)
+  private def appendInNamespace(document: Document, parent: Element, namespace: String, name: String): Element = {
+    val element = createElement(document, namespace, name)
+    parent.appendChild(element)
+    element
+  }
+
+  private def text(document: Document, parent: Element, name: String, value: String): Element = {
+    val element = append(document, parent, name)
+    element.setTextContent(value)
+    element
+  }
+
+  private def textInNamespace(document: Document, parent: Element, namespace: String, name: String, value: String): Element = {
+    val element = appendInNamespace(document, parent, namespace, name)
     element.setTextContent(value)
     element
   }
