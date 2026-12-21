@@ -20,6 +20,7 @@ import play.api.libs.json.Json
 import play.api.mvc.{Action, AnyContent, ControllerComponents}
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
 import uk.gov.hmrc.euvatrefunds.services.ClientDownloadService
+import uk.gov.hmrc.http.UnauthorizedException
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 
 import javax.inject.Inject
@@ -31,7 +32,8 @@ class ClientDownloadController @Inject() (authorise: AuthAction, service: Client
 
   def initiate: Action[AnyContent] =
     authorise.async { implicit request =>
-      if Set("AgentRefNo", "VATAgentRefNo").contains(request.identifierName) then
+      if !request.isAgent then Future.failed(UnauthorizedException("User is not an agent"))
+      else if Set("AgentRefNo", "VATAgentRefNo").contains(request.identifierName) then
         service.initiate(request.credId, request.identifierValue).map(response => Ok(Json.toJson(response)))
       else Future.successful(Forbidden("Agent enrolment required"))
     }

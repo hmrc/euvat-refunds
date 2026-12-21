@@ -25,7 +25,7 @@ import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar
 import play.api.Configuration
 import uk.gov.hmrc.euvatrefunds.connectors.{EuVatStubsConnector, RdsCacheProxyConnector}
-import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, TraderKnownFactsResponse}
+import uk.gov.hmrc.euvatrefunds.models.responses.{AgentClientList, ClientListDownloadStatusResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.http.HeaderCarrier
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -34,6 +34,9 @@ class EuVatCacheServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
 
   implicit val ec: ExecutionContext = ExecutionContext.global
   implicit val hc: HeaderCarrier = HeaderCarrier()
+
+  private def config(stubbed: Boolean): Configuration =
+    Configuration("feature-switch.rds-datacache-stubbed" -> stubbed)
 
   "EuVatCacheService.retrieveDirectDebits" should {
 
@@ -112,6 +115,42 @@ class EuVatCacheServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
 
       whenReady(result.failed) { ex =>
         ex shouldBe failure
+      }
+    }
+  }
+
+  "EuVatCacheService.getAllClients" should {
+    "forward pagination and return the connector response" in {
+      val connector = mock[RdsCacheProxyConnector]
+      val stubs = mock[EuVatStubsConnector]
+      val response = AgentClientList(Nil, 25)
+      when(connector.getAgentClientList(eqTo(10), eqTo(5))(any[HeaderCarrier])).thenReturn(Future.successful(response))
+
+      new EuVatCacheService(connector, stubs, config(false)).getAllClients(10, 5).futureValue shouldBe response
+      verify(connector).getAgentClientList(eqTo(10), eqTo(5))(any[HeaderCarrier])
+      verify(stubs, never()).getAgentClientList(eqTo(10), eqTo(5))(any[HeaderCarrier])
+    }
+
+    "use the stub connector when the cache stub toggle is enabled" in {
+      val connector = mock[RdsCacheProxyConnector]
+      val stubs = mock[EuVatStubsConnector]
+      val response = AgentClientList(Nil, 21)
+      when(stubs.getAgentClientList(eqTo(20), eqTo(5))(any[HeaderCarrier])).thenReturn(Future.successful(response))
+
+      new EuVatCacheService(connector, stubs, config(true)).getAllClients(20, 5).futureValue shouldBe response
+      verify(stubs).getAgentClientList(eqTo(20), eqTo(5))(any[HeaderCarrier])
+      verify(connector, never()).getAgentClientList(eqTo(20), eqTo(5))(any[HeaderCarrier])
+    }
+
+    "propagate failures from the selected connector" in {
+      Seq(false, true).foreach { stubbed =>
+        val connector = mock[RdsCacheProxyConnector]
+        val stubs = mock[EuVatStubsConnector]
+        val failure = new RuntimeException("upstream failure")
+        if stubbed then when(stubs.getAgentClientList(eqTo(0), eqTo(10))(any[HeaderCarrier])).thenReturn(Future.failed(failure))
+        else when(connector.getAgentClientList(eqTo(0), eqTo(10))(any[HeaderCarrier])).thenReturn(Future.failed(failure))
+
+        new EuVatCacheService(connector, stubs, config(stubbed)).getAllClients(0, 10).failed.futureValue shouldBe failure
       }
     }
   }

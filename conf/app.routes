@@ -2,7 +2,7 @@
 
 GET       /traders/get-known-facts                                        uk.gov.hmrc.euvatrefunds.controllers.EuVatCacheController.getTraderKnownFacts()
 GET       /agents/client-download                                         uk.gov.hmrc.euvatrefunds.controllers.ClientDownloadController.initiate()
-GET       /agents/client-list                                             uk.gov.hmrc.euvatrefunds.controllers.AgentClientListController.getAllClients(start: Int ?= 0, count: Int ?= 10)
+GET       /agents/client-list                                             uk.gov.hmrc.euvatrefunds.controllers.EuVatCacheController.getAllClients(start: Int ?= 0, count: Int ?= 10)
 POST      /get-latest-application                                         uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getLatestApplications
 POST      /create-application                                             uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.createApplication()
 POST      /add-purchase                                                   uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.addPurchase
