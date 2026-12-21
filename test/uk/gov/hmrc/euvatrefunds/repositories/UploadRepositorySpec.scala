@@ -833,7 +833,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
     }
   }
 
-  "storeAttachmentNumber" should {
+  "storeAttachmentNumberAndClearFileContent" should {
 
     "remove the file content from an existing Ready upload" in {
       val ready = readyUpload()
@@ -841,7 +841,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       insert(ready)
 
       repository
-        .storeAttachmentNumber(
+        .storeAttachmentNumberAndClearFileContent(
           uploadId         = ready.uploadId,
           attachmentNumber = attachmentNumber
         )
@@ -860,7 +860,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       insert(ready)
 
       repository
-        .storeAttachmentNumber(
+        .storeAttachmentNumberAndClearFileContent(
           uploadId         = ready.uploadId,
           attachmentNumber = attachmentNumber
         )
@@ -879,7 +879,7 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
       insert(ready)
 
       repository
-        .storeAttachmentNumber(
+        .storeAttachmentNumberAndClearFileContent(
           uploadId         = ready.uploadId,
           attachmentNumber = attachmentNumber
         )
@@ -897,10 +897,11 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
 
     "return false when the upload does not exist" in {
       repository
-        .storeAttachmentNumber(
+        .storeAttachmentNumberAndClearFileContent(
           uploadId         = "unknown-upload",
           attachmentNumber = attachmentNumber
         )
+        .futureValue shouldBe false
     }
   }
 

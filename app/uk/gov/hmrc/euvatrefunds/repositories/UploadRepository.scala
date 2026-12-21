@@ -78,7 +78,7 @@ class UploadRepository @Inject() (
       .toFuture()
       .map(_.getModifiedCount == 1)
 
-  def storeAttachmentNumber(uploadId: String, attachmentNumber: Int): Future[Boolean] =
+  def storeAttachmentNumberAndClearFileContent(uploadId: String, attachmentNumber: Int): Future[Boolean] =
     collection
       .updateOne(byUploadId(uploadId), combine(unset("fileContent"), set("attachmentNumber", attachmentNumber)))
       .toFuture()

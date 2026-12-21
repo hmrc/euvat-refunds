@@ -109,7 +109,7 @@ class EuVatFileUploadService @Inject() (repository: UploadRepository, euVatCande
             euVatCandeService
               .addAttachment(addAttachmentRequest)
               .flatMap(response =>
-                clearFileContentAfterSuccess(upload.uploadId, response.attachmentNumber).map(_ => AddUploadedAttachmentResult.Added(response))
+                updateUploadAfterAttachmentAdded(upload.uploadId, response.attachmentNumber).map(_ => AddUploadedAttachmentResult.Added(response))
               )
 
           case (None, _) => Future.successful(AddUploadedAttachmentResult.InvalidFileType)
@@ -126,9 +126,9 @@ class EuVatFileUploadService @Inject() (repository: UploadRepository, euVatCande
 
       Option.when(sizeInKb <= 9999)(sizeInKb.toInt)
 
-  private def clearFileContentAfterSuccess(uploadId: String, attachmentNumber: Int): Future[Unit] =
+  private def updateUploadAfterAttachmentAdded(uploadId: String, attachmentNumber: Int): Future[Unit] =
     repository
-      .storeAttachmentNumber(uploadId = uploadId, attachmentNumber = attachmentNumber)
+      .storeAttachmentNumberAndClearFileContent(uploadId = uploadId, attachmentNumber = attachmentNumber)
       .map {
         case true  => ()
         case false => logger.warn(s"Temporary file content was not removed for upload $uploadId after successful attachment creation")

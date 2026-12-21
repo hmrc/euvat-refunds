@@ -218,7 +218,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
     uploadId: String = readyUpload.uploadId
   ): Unit =
     when(
-      repository.storeAttachmentNumber(uploadId, addAttachmentResponse.attachmentNumber)
+      repository.storeAttachmentNumberAndClearFileContent(uploadId, addAttachmentResponse.attachmentNumber)
     ).thenReturn(
       Future.successful(true)
     )
@@ -567,7 +567,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
         .futureValue
 
       verify(repository)
-        .storeAttachmentNumber(
+        .storeAttachmentNumberAndClearFileContent(
           readyUpload.uploadId,
           addAttachmentResponse.attachmentNumber
         )
@@ -595,7 +595,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .storeAttachmentNumber(any[String], any[Int])
+        .storeAttachmentNumberAndClearFileContent(any[String], any[Int])
     }
 
     "return UploadDoesNotBelongToApplication when the upload belongs to another application" in {
@@ -629,7 +629,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .storeAttachmentNumber(any[String], any[Int])
+        .storeAttachmentNumberAndClearFileContent(any[String], any[Int])
     }
 
     "return UploadNotReady for an AwaitingUpload record" in {
@@ -656,7 +656,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .storeAttachmentNumber(any[String], any[Int])
+        .storeAttachmentNumberAndClearFileContent(any[String], any[Int])
     }
 
     "return UploadNotReady for a Failed record" in {
@@ -683,7 +683,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .storeAttachmentNumber(any[String], any[Int])
+        .storeAttachmentNumberAndClearFileContent(any[String], any[Int])
     }
 
     "return UploadDataMissing when a Ready upload has no upload details" in {
@@ -709,7 +709,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .storeAttachmentNumber(any[String], any[Int])
+        .storeAttachmentNumberAndClearFileContent(any[String], any[Int])
     }
 
     "return UploadDataMissing when a Ready upload has no file content" in {
@@ -735,7 +735,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .storeAttachmentNumber(any[String], any[Int])
+        .storeAttachmentNumberAndClearFileContent(any[String], any[Int])
     }
 
     "return InvalidFileType when the filename has an unsupported extension" in {
@@ -765,7 +765,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .storeAttachmentNumber(any[String], any[Int])
+        .storeAttachmentNumberAndClearFileContent(any[String], any[Int])
     }
 
     "return InvalidFileType when the filename has no extension" in {
@@ -795,7 +795,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .storeAttachmentNumber(any[String], any[Int])
+        .storeAttachmentNumberAndClearFileContent(any[String], any[Int])
     }
 
     "return InvalidFileType when the filename ends with a dot" in {
@@ -825,7 +825,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .storeAttachmentNumber(any[String], any[Int])
+        .storeAttachmentNumberAndClearFileContent(any[String], any[Int])
     }
 
     "convert uppercase file extensions to lowercase" in {
@@ -1035,7 +1035,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .storeAttachmentNumber(any[String], any[Int])
+        .storeAttachmentNumberAndClearFileContent(any[String], any[Int])
     }
 
     "return InvalidFileSize for a negative file size" in {
@@ -1065,7 +1065,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .storeAttachmentNumber(any[String], any[Int])
+        .storeAttachmentNumberAndClearFileContent(any[String], any[Int])
     }
 
     "propagate a repository lookup failure" in {
@@ -1095,7 +1095,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       verifyNoInteractions(euVatCandeService)
 
       verify(repository, never())
-        .storeAttachmentNumber(any[String], any[Int])
+        .storeAttachmentNumberAndClearFileContent(any[String], any[Int])
     }
 
     "propagate a Cande failure without removing staged file content" in {
@@ -1129,7 +1129,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       thrown shouldBe exception
 
       verify(repository, never())
-        .storeAttachmentNumber(any[String], any[Int])
+        .storeAttachmentNumberAndClearFileContent(any[String], any[Int])
     }
 
     "still return Added when deleting staged content fails after Cande succeeds" in {
@@ -1142,7 +1142,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       stubSuccessfulAddAttachment()
 
       when(
-        repository.storeAttachmentNumber(
+        repository.storeAttachmentNumberAndClearFileContent(
           readyUpload.uploadId,
           addAttachmentResponse.attachmentNumber
         )
@@ -1165,7 +1165,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
         )
 
       verify(repository)
-        .storeAttachmentNumber(
+        .storeAttachmentNumberAndClearFileContent(
           readyUpload.uploadId,
           addAttachmentResponse.attachmentNumber
         )
@@ -1176,7 +1176,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
       stubSuccessfulAddAttachment()
 
       when(
-        repository.storeAttachmentNumber(
+        repository.storeAttachmentNumberAndClearFileContent(
           readyUpload.uploadId,
           addAttachmentResponse.attachmentNumber
         )
@@ -1199,7 +1199,7 @@ class EuVatFileUploadServiceSpec extends AnyWordSpec with Matchers with MockitoS
         )
 
       verify(repository)
-        .storeAttachmentNumber(
+        .storeAttachmentNumberAndClearFileContent(
           readyUpload.uploadId,
           addAttachmentResponse.attachmentNumber
         )
