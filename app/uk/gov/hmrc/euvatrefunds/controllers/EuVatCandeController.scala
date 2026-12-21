@@ -23,7 +23,7 @@ import play.api.mvc.{Action, AnyContent, ControllerComponents}
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
 import uk.gov.hmrc.euvatrefunds.models.requests.*
 import uk.gov.hmrc.euvatrefunds.models.responses.{ApplicationCountsResponse, SupplierTaxIdentifierCountResponse}
-import uk.gov.hmrc.euvatrefunds.services.EuVatCandeService
+import uk.gov.hmrc.euvatrefunds.services.{EuVatCandeService, EuVatFileUploadService}
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -31,6 +31,7 @@ import scala.concurrent.{ExecutionContext, Future}
 class EuVatCandeController @Inject() (
   authorise: AuthAction,
   service: EuVatCandeService,
+  fileUploadService: EuVatFileUploadService,
   val cc: ControllerComponents
 )(implicit ec: ExecutionContext)
     extends BackendController(cc)
@@ -430,7 +431,7 @@ class EuVatCandeController @Inject() (
           logger.warn("Invalid JSON for DeleteAttachmentRequest")
           Future.successful(BadRequest("Invalid request body"))
         case Some(deleteRequest) =>
-          service
+          fileUploadService
             .deleteAttachment(deleteRequest)
             .map { response =>
               Ok(Json.toJson(response))

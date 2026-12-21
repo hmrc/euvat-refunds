@@ -66,6 +66,8 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
   private val anotherApplicationId =
     67890L
 
+  private val attachmentNumber = 3
+
   private val createdAt =
     Instant.parse("2026-11-26T10:00:00Z")
 
@@ -826,6 +828,161 @@ class UploadRepositorySpec extends AnyWordSpec with Matchers with ScalaFutures w
         .deleteUpload(
           applicationId = applicationId,
           reference     = "unknown-reference"
+        )
+        .futureValue shouldBe false
+    }
+  }
+
+  "storeAttachmentNumberAndClearFileContent" should {
+
+    "remove the file content from an existing Ready upload" in {
+      val ready = readyUpload()
+
+      insert(ready)
+
+      repository
+        .storeAttachmentNumberAndClearFileContent(
+          uploadId         = ready.uploadId,
+          attachmentNumber = attachmentNumber
+        )
+        .futureValue shouldBe true
+
+      repository
+        .find(ready.uploadId)
+        .futureValue
+        .value
+        .fileContent shouldBe None
+    }
+
+    "store the attachment number" in {
+      val ready = readyUpload()
+
+      insert(ready)
+
+      repository
+        .storeAttachmentNumberAndClearFileContent(
+          uploadId         = ready.uploadId,
+          attachmentNumber = attachmentNumber
+        )
+        .futureValue shouldBe true
+
+      repository
+        .find(ready.uploadId)
+        .futureValue
+        .value
+        .attachmentNumber shouldBe Some(attachmentNumber)
+    }
+
+    "leave all other upload data unchanged" in {
+      val ready = readyUpload()
+
+      insert(ready)
+
+      repository
+        .storeAttachmentNumberAndClearFileContent(
+          uploadId         = ready.uploadId,
+          attachmentNumber = attachmentNumber
+        )
+        .futureValue shouldBe true
+
+      val stored =
+        repository
+          .find(ready.uploadId)
+          .futureValue
+          .value
+
+      stored.copy(fileContent = None, attachmentNumber = None) shouldBe
+        ready.copy(fileContent = None)
+    }
+
+    "return false when the upload does not exist" in {
+      repository
+        .storeAttachmentNumberAndClearFileContent(
+          uploadId         = "unknown-upload",
+          attachmentNumber = attachmentNumber
+        )
+        .futureValue shouldBe false
+    }
+  }
+
+  "deleteAttachmentNumber" should {
+
+    "delete the upload matching the application ID and attachment number" in {
+      val addedToCande =
+        readyUpload().copy(
+          fileContent      = None,
+          attachmentNumber = Some(attachmentNumber)
+        )
+
+      insert(addedToCande)
+
+      repository
+        .deleteByAttachmentNumber(
+          applicationId    = applicationId,
+          attachmentNumber = attachmentNumber
+        )
+        .futureValue shouldBe true
+
+      repository
+        .find(addedToCande.uploadId)
+        .futureValue shouldBe None
+    }
+
+    "keep the applications other uploads" in {
+      val addedToCande =
+        readyUpload().copy(
+          fileContent      = None,
+          attachmentNumber = Some(attachmentNumber)
+        )
+
+      val otherAttachment =
+        addedToCande.copy(
+          uploadId         = "upload-other",
+          reference        = "reference-other",
+          attachmentNumber = Some(attachmentNumber + 1)
+        )
+
+      insert(addedToCande)
+      insert(otherAttachment)
+
+      repository
+        .deleteByAttachmentNumber(
+          applicationId    = applicationId,
+          attachmentNumber = attachmentNumber
+        )
+        .futureValue shouldBe true
+
+      repository
+        .find(otherAttachment.uploadId)
+        .futureValue shouldBe Some(otherAttachment)
+    }
+
+    "return false and keep the upload when it belongs to another application" in {
+      val addedToCande =
+        readyUpload().copy(
+          fileContent      = None,
+          attachmentNumber = Some(attachmentNumber)
+        )
+
+      insert(addedToCande)
+
+      repository
+        .deleteByAttachmentNumber(
+          applicationId    = anotherApplicationId,
+          attachmentNumber = attachmentNumber
+        )
+        .futureValue shouldBe false
+
+      repository
+        .find(addedToCande.uploadId)
+        .futureValue shouldBe Some(addedToCande)
+    }
+
+    "return false when no upload has the attachmentNumber" in {
+      repository
+        .deleteByAttachmentNumber(
+          applicationId    = applicationId,
+          attachmentNumber = attachmentNumber
         )
         .futureValue shouldBe false
     }
