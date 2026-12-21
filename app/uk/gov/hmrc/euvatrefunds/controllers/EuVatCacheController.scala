@@ -60,3 +60,11 @@ class EuVatCacheController @Inject() (
             InternalServerError("Failed to retrieve client list download status")
           }
     }
+
+  def getAllClients(start: Int, count: Int): Action[AnyContent] =
+    authorise.async { implicit request =>
+      if !request.isAgent then Future.failed(UnauthorizedException("User is not an agent"))
+      else if !Set("AgentRefNo", "VATAgentRefNo").contains(request.identifierName) then Future.successful(Forbidden("Agent enrolment required"))
+      else if start < 0 || count <= 0 then Future.successful(BadRequest(Json.obj("error" -> "start must be non-negative and count must be positive")))
+      else service.getAllClients(start, count).map(response => Ok(Json.toJson(response)))
+    }

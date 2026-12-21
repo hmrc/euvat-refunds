@@ -16,8 +16,8 @@
 
 package uk.gov.hmrc.euvatrefunds.controllers
 
-import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.when
+import org.mockito.ArgumentMatchers.{any, anyInt, eq as eqTo}
+import org.mockito.Mockito.{never, verify, when}
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -29,9 +29,9 @@ import play.api.test.Helpers.*
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
-import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, TraderKnownFactsResponse}
+import uk.gov.hmrc.euvatrefunds.models.responses.{AgentClient, AgentClientList, ClientListDownloadStatusResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.euvatrefunds.services.EuVatCacheService
-import uk.gov.hmrc.http.{HeaderCarrier, SessionId}
+import uk.gov.hmrc.http.{HeaderCarrier, SessionId, UnauthorizedException}
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -46,8 +46,7 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
   when(appConfig.serviceName).thenReturn("EUVAT")
   when(appConfig.gracePeriodSeconds).thenReturn(14400)
 
-  // Mock AuthAction so it *invokes the block*
-  private val authAction: AuthAction = new AuthAction {
+  private def authAction(identifier: String = "AgentRefNo", agent: Boolean = true): AuthAction = new AuthAction {
     override def parser: BodyParser[AnyContent] = stubControllerComponents().parsers.defaultBodyParser
     override protected def executionContext: ExecutionContext = ec
 
@@ -59,15 +58,18 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         request,
         credId          = "cred-123",
         sessionId       = SessionId("session-123"),
-        identifierName  = "AgentRefNo",
+        identifierName  = identifier,
         identifierValue = "999108",
-        isAgent         = true
+        isAgent         = agent
       )
       block(fakeAuthReq)
     }
   }
 
-  private val controller = new EuVatCacheController(authAction, service, appConfig, stubControllerComponents())
+  private val controller = new EuVatCacheController(authAction(), service, appConfig, stubControllerComponents())
+
+  private def clientListController(identifier: String, service: EuVatCacheService, isAgent: Boolean = true): EuVatCacheController =
+    new EuVatCacheController(authAction(identifier, isAgent), service, appConfig, stubControllerComponents())
 
   private val facts = TraderKnownFactsResponse(
     vatRegNumber = 123456789,
@@ -171,6 +173,49 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
 
       val result = callClientListStatusEndpoint()
       status(result) shouldBe INTERNAL_SERVER_ERROR
+    }
+
+    "EuVatCacheController.getAllClients" should {
+      "return the requested page for both agent enrolments" in {
+        Seq("AgentRefNo", "VATAgentRefNo").foreach { identifier =>
+          val service = mock[EuVatCacheService]
+          val response = AgentClientList(List(AgentClient(Some("Client"), "001234567", None)), 25)
+          when(service.getAllClients(eqTo(10), eqTo(5))(any[HeaderCarrier])).thenReturn(Future.successful(response))
+
+          val result = clientListController(identifier, service).getAllClients(10, 5)(FakeRequest(GET, "/agents/client-list"))
+          status(result)        shouldBe OK
+          contentAsJson(result) shouldBe Json.toJson(response)
+          verify(service).getAllClients(eqTo(10), eqTo(5))(any[HeaderCarrier])
+        }
+      }
+
+      "reject non-agent enrolments without calling the service" in {
+        val service = mock[EuVatCacheService]
+        val result = clientListController("VATRegNo", service).getAllClients(0, 10)(FakeRequest(GET, "/agents/client-list"))
+        status(result) shouldBe FORBIDDEN
+        verify(service, never()).getAllClients(anyInt(), anyInt())(any[HeaderCarrier])
+      }
+
+      "reject non-agents before checking enrolment or pagination" in {
+        Seq(("AgentRefNo", 0), ("VATRegNo", -1)).foreach { (identifier, start) =>
+          val service = mock[EuVatCacheService]
+          val result = clientListController(identifier, service, isAgent = false).getAllClients(start, 10)(FakeRequest(GET, "/agents/client-list"))
+          val error = result.failed.futureValue
+          error            shouldBe a[UnauthorizedException]
+          error.getMessage shouldBe "User is not an agent"
+          verify(service, never()).getAllClients(anyInt(), anyInt())(any[HeaderCarrier])
+        }
+      }
+
+      "reject invalid pagination without calling the service" in {
+        Seq((-1, 10), (0, 0), (0, -1)).foreach { (start, count) =>
+          val service = mock[EuVatCacheService]
+          val result = clientListController("AgentRefNo", service).getAllClients(start, count)(FakeRequest(GET, "/agents/client-list"))
+          status(result)        shouldBe BAD_REQUEST
+          contentAsJson(result) shouldBe Json.obj("error" -> "start must be non-negative and count must be positive")
+          verify(service, never()).getAllClients(anyInt(), anyInt())(any[HeaderCarrier])
+        }
+      }
     }
   }
 }

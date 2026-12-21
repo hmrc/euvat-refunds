@@ -18,6 +18,7 @@ package uk.gov.hmrc.euvatrefunds.controllers
 
 import org.mockito.ArgumentMatchers.{any, eq as eqTo}
 import org.mockito.Mockito.{never, verify, when}
+import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar
@@ -29,19 +30,19 @@ import uk.gov.hmrc.euvatrefunds.actions.AuthAction
 import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
 import uk.gov.hmrc.euvatrefunds.models.responses.ProcessWaitTimes
 import uk.gov.hmrc.euvatrefunds.services.ClientDownloadService
-import uk.gov.hmrc.http.{HeaderCarrier, SessionId}
+import uk.gov.hmrc.http.{HeaderCarrier, SessionId, UnauthorizedException}
 
 import scala.concurrent.{ExecutionContext, Future}
 
-class ClientDownloadControllerSpec extends AnyWordSpec with Matchers with MockitoSugar {
+class ClientDownloadControllerSpec extends AnyWordSpec with Matchers with MockitoSugar with ScalaFutures {
   implicit private val ec: ExecutionContext = ExecutionContext.global
 
-  private def controller(identifierName: String, service: ClientDownloadService): ClientDownloadController = {
+  private def controller(identifierName: String, service: ClientDownloadService, isAgent: Boolean = true): ClientDownloadController = {
     val auth = new AuthAction {
       override def parser: BodyParser[AnyContent] = stubControllerComponents().parsers.defaultBodyParser
       override protected def executionContext: ExecutionContext = ec
       override def invokeBlock[A](request: Request[A], block: AuthenticatedRequest[A] => Future[Result]): Future[Result] =
-        block(AuthenticatedRequest(request, "credential-123", SessionId("session-123"), identifierName, "agent-456", isAgent = true))
+        block(AuthenticatedRequest(request, "credential-123", SessionId("session-123"), identifierName, "agent-456", isAgent = isAgent))
     }
     new ClientDownloadController(auth, service, stubControllerComponents())
   }
@@ -66,6 +67,17 @@ class ClientDownloadControllerSpec extends AnyWordSpec with Matchers with Mockit
       val result = controller("VATRegNo", service).initiate()(FakeRequest(GET, "/agents/client-download"))
       status(result) shouldBe FORBIDDEN
       verify(service, never()).initiate(any[String], any[String])(any[HeaderCarrier])
+    }
+
+    "reject non-agents before checking enrolment without initiating a download" in {
+      Seq("AgentRefNo", "VATRegNo").foreach { identifier =>
+        val service = mock[ClientDownloadService]
+        val result = controller(identifier, service, isAgent = false).initiate()(FakeRequest(GET, "/agents/client-download"))
+        val error = result.failed.futureValue
+        error            shouldBe a[UnauthorizedException]
+        error.getMessage shouldBe "User is not an agent"
+        verify(service, never()).initiate(any[String], any[String])(any[HeaderCarrier])
+      }
     }
   }
 }

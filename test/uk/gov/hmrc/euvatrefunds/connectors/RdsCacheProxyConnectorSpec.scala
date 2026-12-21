@@ -24,7 +24,7 @@ import org.scalatest.wordspec.AnyWordSpec
 import play.api.Configuration
 import play.api.libs.json.Json
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
-import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, TraderKnownFactsResponse}
+import uk.gov.hmrc.euvatrefunds.models.responses.{AgentClient, AgentClientList, ClientListDownloadStatusResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.http.test.{HttpClientV2Support, WireMockSupport}
 import uk.gov.hmrc.http.{HeaderCarrier, UpstreamErrorResponse}
 
@@ -82,6 +82,30 @@ class RdsCacheProxyConnectorSpec
       )
 
       connector.getTraderKnownFacts().failed.futureValue shouldBe a[UpstreamErrorResponse]
+    }
+
+    "RdsCacheProxyConnector.getAgentClientList" should {
+      val path = "/rds-datacache-proxy/euvat/agent/client-list?start=10&count=5"
+
+      "return clients and the total count for the requested page" in {
+        val response = AgentClientList(List(AgentClient(Some("Client"), "001234567", None)), 16)
+        stubFor(get(urlEqualTo(path)).willReturn(aResponse().withStatus(200).withBody(Json.toJson(response).toString)))
+
+        connector.getAgentClientList(10, 5).futureValue shouldBe response
+        verify(getRequestedFor(urlEqualTo(path)))
+      }
+
+      "propagate upstream errors" in {
+        stubFor(get(urlEqualTo(path)).willReturn(aResponse().withStatus(500)))
+
+        connector.getAgentClientList(10, 5).failed.futureValue shouldBe a[UpstreamErrorResponse]
+      }
+
+      "fail when the upstream response is invalid" in {
+        stubFor(get(urlEqualTo(path)).willReturn(aResponse().withStatus(200).withBody("""{"clients":[]}""")))
+
+        connector.getAgentClientList(10, 5).failed.futureValue shouldBe a[Exception]
+      }
     }
   }
 

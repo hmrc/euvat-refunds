@@ -136,7 +136,7 @@ class ClientDownloadIntegrationSpec
     "reject an authenticated trader without contacting the proxy" in {
       authorise("Organisation", "HMRC-EU-REF-ORG", "VATRegNo", "123456789")
 
-      request().status shouldBe 403
+      request().status shouldBe 401
       upstream.verify(0, getRequestedFor(urlPathMatching("/client-exchange-proxy/.*")))
     }
 
