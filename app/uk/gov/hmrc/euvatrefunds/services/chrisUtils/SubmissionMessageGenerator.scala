@@ -27,6 +27,7 @@ import java.util.Base64
 import java.util.UUID
 import java.util.zip.{ZipEntry, ZipOutputStream}
 import javax.inject.{Inject, Singleton}
+import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.{OutputKeys, TransformerFactory}
 import javax.xml.transform.dom.DOMSource
@@ -43,10 +44,9 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
   private val commonNamespace = "urn:ec.europa.eu:taxud:fiscalis:common:v1"
   private val chrisNamespace = "http://www.hmrc.gov.uk/ChRIS/Envelope/2"
   private val namespacePrefixes = Map(
-    messageNamespace   -> "msg",
-    vatRefundNamespace -> "vr",
-    commonNamespace    -> "cm",
-    chrisNamespace     -> "chris"
+    messageNamespace   -> "urn",
+    vatRefundNamespace -> "urn1",
+    commonNamespace    -> "urn2"
   )
   private val dateFormatter = format.DateTimeFormatter.ISO_LOCAL_DATE
   private val dateTimeFormatter = format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
@@ -94,7 +94,13 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     messageId: String
   ): String = {
     val document = newDocument()
-    val root = createRoot(document, messageNamespace, "FiscalisMessage", Seq(messageNamespace, vatRefundNamespace, commonNamespace))
+    val root = createRoot(
+      document,
+      messageNamespace,
+      "FiscalisMessage",
+      Seq(messageNamespace, vatRefundNamespace, commonNamespace),
+      namespacePrefixes(messageNamespace)
+    )
     document.appendChild(root)
 
     val header = append(document, root, "Header")
@@ -418,7 +424,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     submitter: SubmissionSubmitter
   ): String = {
     val document = newDocument()
-    val root = createRoot(document, chrisNamespace, "ChRISEnvelope", Seq(chrisNamespace, messageNamespace))
+    val root = createRoot(document, chrisNamespace, "ChRISEnvelope", Seq(chrisNamespace), "")
     document.appendChild(root)
     text(document, root, "EnvelopeVersion", "2.0")
 
@@ -569,35 +575,49 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
   private def newDocument(): Document =
     DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument()
 
-  private def createRoot(document: Document, namespace: String, name: String, declaredNamespaces: Seq[String]): Element = {
-    val element = createElement(document, namespace, name)
-    if (appConfig.includeXmlNamespaces) {
-      declaredNamespaces.foreach { declaredNamespace =>
-        val prefix = namespacePrefixes(declaredNamespace)
-        element.setAttribute(s"xmlns:$prefix", declaredNamespace)
-      }
+  private def createRoot(
+    document: Document,
+    namespace: String,
+    name: String,
+    declaredNamespaces: Seq[String],
+    prefix: String
+  ): Element = {
+    val element = createElement(document, namespace, name, prefix)
+    declaredNamespaces.foreach { declaredNamespace =>
+      val declaredPrefix =
+        if (prefix.isEmpty && declaredNamespace == namespace) "" else namespacePrefixes(declaredNamespace)
+      val attributeName = if (declaredPrefix.isEmpty) "xmlns" else s"xmlns:$declaredPrefix"
+      element.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, attributeName, declaredNamespace)
     }
     element
   }
 
-  private def createElement(document: Document, namespace: String, name: String): Element =
-    if (appConfig.includeXmlNamespaces) {
-      val prefix = namespacePrefixes.getOrElse(namespace, throw new IllegalArgumentException(s"Unsupported XML namespace: $namespace"))
-      document.createElementNS(namespace, s"$prefix:$name")
-    } else document.createElement(name)
+  private def createElement(document: Document, namespace: String, name: String, prefix: String): Element = {
+    val qualifiedName = if (prefix.isEmpty) name else s"$prefix:$name"
+    document.createElementNS(namespace, qualifiedName)
+  }
 
   private def append(document: Document, parent: Element, name: String): Element = {
     val namespace = Option(parent.getNamespaceURI).getOrElse("")
-    val element = createElement(document, namespace, name)
+    val prefix = elementPrefix(parent, namespace)
+    val element = createElement(document, namespace, name, prefix)
     parent.appendChild(element)
     element
   }
 
   private def appendInNamespace(document: Document, parent: Element, namespace: String, name: String): Element = {
-    val element = createElement(document, namespace, name)
+    val prefix = elementPrefix(parent, namespace)
+    val element = createElement(document, namespace, name, prefix)
+    if (prefix.isEmpty && Option(parent.getNamespaceURI).getOrElse("") != namespace) {
+      element.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns", namespace)
+    }
     parent.appendChild(element)
     element
   }
+
+  private def elementPrefix(parent: Element, namespace: String): String =
+    if (parent.getPrefix == null) ""
+    else namespacePrefixes.getOrElse(namespace, throw new IllegalArgumentException(s"Unsupported XML namespace: $namespace"))
 
   private def text(document: Document, parent: Element, name: String, value: String): Element = {
     val element = append(document, parent, name)

@@ -51,7 +51,6 @@ class AppConfig @Inject() (config: Configuration):
   lazy val chrisVendorVersion: String = config.get[String]("chris.vendor.version")
   lazy val chrisFixedLengthIds: Boolean = config.getOptional[Boolean]("microservice.services.chris.fixedLengthIds").getOrElse(true)
   lazy val validateSubmissionXml: Boolean = config.getOptional[Boolean]("microservice.services.chris.validateXml").getOrElse(false)
-  lazy val includeXmlNamespaces: Boolean = config.getOptional[Boolean]("microservice.services.chris.includeXmlNamespaces").getOrElse(false)
   lazy val refundCanCreateVrns: Seq[String] = config.getOptional[Seq[String]]("allowlist.refund.create.vrns").getOrElse(Seq.empty)
   lazy val refundCanAmendVrns: Seq[String] = config.getOptional[Seq[String]]("allowlist.refund.amend.vrns").getOrElse(Seq.empty)
   lazy val exemptVatRegistrationNumbers: Set[String] = (refundCanCreateVrns ++ refundCanAmendVrns).toSet

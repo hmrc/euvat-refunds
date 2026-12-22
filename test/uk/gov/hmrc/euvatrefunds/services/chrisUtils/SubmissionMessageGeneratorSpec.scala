@@ -30,7 +30,6 @@ import java.io.{ByteArrayInputStream, File}
 import java.time.LocalDateTime
 import java.util.Base64
 import java.util.zip.ZipInputStream
-import org.xml.sax.SAXException
 
 class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
 
@@ -52,15 +51,6 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
 
   private val appConfig = new AppConfig(configuration)
   private val generator = new SubmissionMessageGenerator(appConfig)
-  private val namespacedGenerator = new SubmissionMessageGenerator(
-    new AppConfig(
-      Configuration(
-        ConfigFactory
-          .parseString("microservice.services.chris.includeXmlNamespaces = true")
-          .withFallback(configuration.underlying)
-      )
-    )
-  )
   private val validator = new SchemaValidator(configuration, new Environment(new File("."), getClass.getClassLoader, Mode.Test))
 
   private val application = SubmissionApplicationDetails(
@@ -95,6 +85,9 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
     applicationStatus          = None,
     submissionStatus           = None
   )
+
+  private def withoutElementPrefixes(xml: String): String =
+    xml.replaceAll("(<\\/?)[\\w.-]+:", "$1")
 
   private val knownFacts = TraderKnownFactsResponse(
     vatRegNumber = 123456789,
@@ -152,13 +145,13 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         SubmissionSubmitter.Company
       )
 
-      generated.fiscalisXml should include("<NameFree>Example Trader</NameFree>")
-      generated.fiscalisXml should include("<AddressFree>First line Third line</AddressFree>")
-      generated.fiscalisXml should include("<FileType>image/jpeg</FileType>")
-      generated.fiscalisXml should include("<IBAN>DE89370400440532013000</IBAN>")
-      generated.envelopeXml should include("<System>Portal</System>")
-      generated.envelopeXml should include("<MessageClass>HMRC-EUVAT-REFUND</MessageClass>")
-      generated.envelopeXml should include("<Type>image/jpeg</Type>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<NameFree>Example Trader</NameFree>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<AddressFree>First line Third line</AddressFree>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<FileType>image/jpeg</FileType>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<IBAN>DE89370400440532013000</IBAN>")
+      generated.envelopeXml                         should include("<System>Portal</System>")
+      generated.envelopeXml                         should include("<MessageClass>HMRC-EUVAT-REFUND</MessageClass>")
+      generated.envelopeXml                         should include("<Type>image/jpeg</Type>")
 
       val payload = "<Payload>([^<]+)</Payload>".r.findFirstMatchIn(generated.envelopeXml).get.group(1)
       val zip = new ZipInputStream(new ByteArrayInputStream(Base64.getDecoder.decode(payload)))
@@ -176,7 +169,7 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
           applicationDetails = application.copy(bankAccountOwnerType = Some(ownerType))
         )
 
-        generated.fiscalisXml should include(s"<OwnerType>$ownerType</OwnerType>")
+        withoutElementPrefixes(generated.fiscalisXml) should include(s"<OwnerType>$ownerType</OwnerType>")
       }
     }
 
@@ -184,8 +177,8 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       val applicationNumber = "XI0000000000865661"
       val generated = generateSubmission(applicationDetails = application.copy(applicationNumber = Some(applicationNumber)))
 
-      generated.envelopeXml should include(s"<ApplicationReference>$applicationNumber</ApplicationReference>")
-      generated.fiscalisXml should include(s"<ReferenceNumber>$applicationNumber</ReferenceNumber>")
+      generated.envelopeXml                         should include(s"<ApplicationReference>$applicationNumber</ApplicationReference>")
+      withoutElementPrefixes(generated.fiscalisXml) should include(s"<ReferenceNumber>$applicationNumber</ReferenceNumber>")
     }
 
     "adjust message and correlation IDs for Fiscalis and envelope XML" in {
@@ -198,10 +191,10 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         )
       )
 
-      generated.fiscalisXml should include(s"<MessageId>$adjustedMessageId</MessageId>")
-      generated.fiscalisXml should include(s"<CorrelationId>$adjustedCorrelationId</CorrelationId>")
-      generated.envelopeXml should include(s"<MessageID>$adjustedMessageId</MessageID>")
-      generated.envelopeXml should include(s"<CorrelationId>$adjustedCorrelationId</CorrelationId>")
+      withoutElementPrefixes(generated.fiscalisXml) should include(s"<MessageId>$adjustedMessageId</MessageId>")
+      withoutElementPrefixes(generated.fiscalisXml) should include(s"<CorrelationId>$adjustedCorrelationId</CorrelationId>")
+      generated.envelopeXml                         should include(s"<MessageID>$adjustedMessageId</MessageID>")
+      generated.envelopeXml                         should include(s"<CorrelationId>$adjustedCorrelationId</CorrelationId>")
     }
 
     "write the generated correlation ID only on the envelope sender, as in legacy" in {
@@ -215,34 +208,17 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       sender       should include(s"<CorrelatingID>${generated.correlationId}</CorrelatingID>")
     }
 
-    "omit namespace prefixes and declarations, though the configured XSDs reject the XML" in {
+    "generate prefixed Fiscalis elements and an unprefixed, namespace-qualified ChRIS envelope" in {
       val generated = generateSubmission()
 
-      Seq(generated.fiscalisXml, generated.envelopeXml).foreach { xml =>
-        xml should not include "xmlns"
-        Seq("<msg:", "<vr:", "<cm:", "<chris:").foreach(prefix => xml should not include prefix)
-      }
-
-      intercept[SAXException](validator.validateFiscalis(generated.fiscalisXml))
-      intercept[SAXException](validator.validateEnvelope(generated.envelopeXml))
-    }
-
-    "include namespace prefixes when configured, producing XML accepted by the configured XSDs" in {
-      val generated = namespacedGenerator.generate(
-        application,
-        LocalDateTime.parse("2026-01-02T03:04:05"),
-        Some(knownFacts),
-        None,
-        Seq.empty,
-        Seq.empty,
-        Seq.empty,
-        "XI",
-        SubmissionSubmitter.Company
-      )
-
-      generated.fiscalisXml should include("<msg:FiscalisMessage")
-      generated.fiscalisXml should include("<vr:IBAN>DE89370400440532013000</vr:IBAN>")
-      generated.envelopeXml should include("<chris:ChRISEnvelope")
+      generated.fiscalisXml should include("<urn:FiscalisMessage")
+      generated.fiscalisXml should include("<urn1:IBAN>DE89370400440532013000</urn1:IBAN>")
+      generated.fiscalisXml should include("""xmlns:urn="urn:ec.europa.eu:taxud:fiscalis:message:v1"""")
+      generated.fiscalisXml should include("""xmlns:urn1="urn:ec.europa.eu:taxud:fiscalis:vatrefund:v1"""")
+      generated.fiscalisXml should include("""xmlns:urn2="urn:ec.europa.eu:taxud:fiscalis:common:v1"""")
+      generated.envelopeXml should include("""<ChRISEnvelope xmlns="http://www.hmrc.gov.uk/ChRIS/Envelope/2"""")
+      generated.envelopeXml should include("""<VATRefundRequest xmlns="urn:ec.europa.eu:taxud:fiscalis:message:v1"""")
+      generated.envelopeXml should not include "<chris:"
       validator.validateFiscalis(generated.fiscalisXml)
       validator.validateEnvelope(generated.envelopeXml)
     }
@@ -260,8 +236,8 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         SubmissionSubmitter.Company
       )
 
-      generated.fiscalisXml should include("<NameFree/>")
-      generated.fiscalisXml should include("<AddressFree/>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<NameFree/>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<AddressFree/>")
     }
 
     "serialize the refunding country code without schema validation" in {
@@ -277,7 +253,7 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         SubmissionSubmitter.Company
       )
 
-      generated.fiscalisXml should include("<DestinationCountries>INVALID</DestinationCountries>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<DestinationCountries>INVALID</DestinationCountries>")
     }
 
     "include import and purchase details with unique sequence numbers" in {
@@ -339,14 +315,14 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         purchaseDetails = Seq(purchase, purchaseWithTaxIdentifier)
       )
 
-      generated.fiscalisXml should include("<ImportInformation>")
-      generated.fiscalisXml should include("<PurchaseInformation simplifiedInvoice=\"false\">")
-      generated.fiscalisXml should include("<PurchaseInformation simplifiedInvoice=\"true\">")
-      generated.fiscalisXml should include("<ReferenceInformation>Import-1</ReferenceInformation>")
-      generated.fiscalisXml should include("<ReferenceNumber>SAD-REF-2</ReferenceNumber>")
-      generated.fiscalisXml should include("<FreeText language=\"en\">Office supplies</FreeText>")
-      generated.fiscalisXml should include("<TaxReferenceNumber issuedBy=\"DE\">TAX-123</TaxReferenceNumber>")
-      generated.fiscalisXml should include("<SequenceNumber>4</SequenceNumber>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<ImportInformation>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<PurchaseInformation simplifiedInvoice=\"false\">")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<PurchaseInformation simplifiedInvoice=\"true\">")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<ReferenceInformation>Import-1</ReferenceInformation>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<ReferenceNumber>SAD-REF-2</ReferenceNumber>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<FreeText language=\"en\">Office supplies</FreeText>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<TaxReferenceNumber issuedBy=\"DE\">TAX-123</TaxReferenceNumber>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<SequenceNumber>4</SequenceNumber>")
     }
 
     "include representative details, normalize identifiers, and map refunding country aliases" in {
@@ -376,16 +352,16 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         submitter          = SubmissionSubmitter.Agent
       )
 
-      generated.fiscalisXml should include("<OwnerType>representative</OwnerType>")
-      generated.fiscalisXml should include("<NameFree>Agent &amp; Company</NameFree>")
-      generated.fiscalisXml should include("<AddressFree>Agent Street</AddressFree>")
-      generated.fiscalisXml should include("<TelephoneNumber>+4402012345678</TelephoneNumber>")
-      generated.fiscalisXml should include("<TelephoneNumber>067890</TelephoneNumber>")
-      generated.fiscalisXml should include("<Language>fr</Language>")
-      generated.fiscalisXml should include("<RefundingCountryCode>FR</RefundingCountryCode>")
-      generated.envelopeXml should include("<Submitter>Agent</Submitter>")
-      generated.envelopeXml should include("<AgentVATNumber>DE123456</AgentVATNumber>")
-      generated.envelopeXml should include("<CorrelationId>" + ("A" * 44) + "</CorrelationId>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<OwnerType>representative</OwnerType>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<NameFree>Agent &amp; Company</NameFree>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<AddressFree>Agent Street</AddressFree>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<TelephoneNumber>+4402012345678</TelephoneNumber>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<TelephoneNumber>067890</TelephoneNumber>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<Language>fr</Language>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<RefundingCountryCode>FR</RefundingCountryCode>")
+      generated.envelopeXml                         should include("<Submitter>Agent</Submitter>")
+      generated.envelopeXml                         should include("<AgentVATNumber>DE123456</AgentVATNumber>")
+      generated.envelopeXml                         should include("<CorrelationId>" + ("A" * 44) + "</CorrelationId>")
 
       Seq("IC" -> "ES", "XI" -> "ES", "XJ" -> "ES", "MC" -> "FR").foreach { case (country, expected) =>
         val aliased = generateSubmission(
@@ -394,8 +370,8 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
           originatingCountry = "GB"
         )
 
-        aliased.fiscalisXml should include(s"<DestinationCountries>$expected</DestinationCountries>")
-        aliased.fiscalisXml should include(s"<RefundingCountryCode>$expected</RefundingCountryCode>")
+        withoutElementPrefixes(aliased.fiscalisXml) should include(s"<DestinationCountries>$expected</DestinationCountries>")
+        withoutElementPrefixes(aliased.fiscalisXml) should include(s"<RefundingCountryCode>$expected</RefundingCountryCode>")
       }
     }
 
