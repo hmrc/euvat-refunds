@@ -114,7 +114,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
       .foreach(language => text(document, header, "Language", language.take(2).toLowerCase))
 
     val body = append(document, root, "Body")
-    body.setAttribute("applicationId", application.applicationId.toString)
+    body.setAttribute("applicationId", "VATRefund")
     val applicationElement = appendInNamespace(document, body, vatRefundNamespace, "VATRefundApplication")
     appendApplicationReference(document, applicationElement, application, applicationVersion)
     appendApplicant(document, applicationElement, application, applicantKnownFacts, originatingCountry)

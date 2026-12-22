@@ -216,6 +216,7 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       generated.fiscalisXml should include("""xmlns:urn="urn:ec.europa.eu:taxud:fiscalis:message:v1"""")
       generated.fiscalisXml should include("""xmlns:urn1="urn:ec.europa.eu:taxud:fiscalis:vatrefund:v1"""")
       generated.fiscalisXml should include("""xmlns:urn2="urn:ec.europa.eu:taxud:fiscalis:common:v1"""")
+      generated.fiscalisXml should include("""<urn:Body applicationId="VATRefund">""")
       generated.envelopeXml should include("""<ChRISEnvelope xmlns="http://www.hmrc.gov.uk/ChRIS/Envelope/2"""")
       generated.envelopeXml should include("""<VATRefundRequest xmlns="urn:ec.europa.eu:taxud:fiscalis:message:v1"""")
       generated.envelopeXml should not include "<chris:"
