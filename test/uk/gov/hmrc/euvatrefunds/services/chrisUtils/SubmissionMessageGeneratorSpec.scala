@@ -157,7 +157,29 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       val zip = new ZipInputStream(new ByteArrayInputStream(Base64.getDecoder.decode(payload)))
       try {
         val entries = Iterator.continually(zip.getNextEntry).takeWhile(_ != null).map(_.getName).toList
-        entries shouldBe List("message.xml", "receipt.jpg")
+        entries shouldBe List("message.xml", "1_receipt.jpg")
+      } finally {
+        zip.close()
+      }
+    }
+
+    "include same-named attachments as separate entries using their attachment numbers" in {
+      val contentOne = Base64.getEncoder.encodeToString("first".getBytes("UTF-8"))
+      val contentTwo = Base64.getEncoder.encodeToString("second".getBytes("UTF-8"))
+      val attachments = Seq(
+        SubmissionAttachmentDetails(Some(1), Some("draft-add-attachment.jpg"), Some("jpg"), None, Some(5), Some(contentOne)),
+        SubmissionAttachmentDetails(Some(2), Some("draft-add-attachment.jpg"), Some("jpg"), None, Some(6), Some(contentTwo))
+      )
+      val generated = generateSubmission(attachmentDetails = attachments)
+
+      withoutElementPrefixes(generated.fiscalisXml) should include("<FileName>1_draft-add-attachment.jpg</FileName>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<FileName>2_draft-add-attachment.jpg</FileName>")
+
+      val payload = "<Payload>([^<]+)</Payload>".r.findFirstMatchIn(generated.envelopeXml).get.group(1)
+      val zip = new ZipInputStream(new ByteArrayInputStream(Base64.getDecoder.decode(payload)))
+      try {
+        val entries = Iterator.continually(zip.getNextEntry).takeWhile(_ != null).map(_.getName).toList
+        entries shouldBe List("message.xml", "1_draft-add-attachment.jpg", "2_draft-add-attachment.jpg")
       } finally {
         zip.close()
       }
@@ -434,12 +456,12 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       val missingContent = intercept[IllegalStateException] {
         generateSubmission(attachmentDetails = Seq(attachment.copy(fileContent = None)))
       }
-      missingContent.getMessage shouldBe "Missing required attachment content for receipt.pdf"
+      missingContent.getMessage shouldBe "Missing required attachment content for 1_receipt.pdf"
 
       val invalidBase64 = intercept[IllegalStateException] {
         generateSubmission(attachmentDetails = Seq(attachment.copy(fileContent = Some("not base64"))))
       }
-      invalidBase64.getMessage shouldBe "Attachment content is not valid Base64: receipt.pdf"
+      invalidBase64.getMessage shouldBe "Attachment content is not valid Base64: 1_receipt.pdf"
 
       val unsupportedFileType = intercept[IllegalStateException] {
         generateSubmission(attachmentDetails = Seq(attachment.copy(fileType = Some("png"))))

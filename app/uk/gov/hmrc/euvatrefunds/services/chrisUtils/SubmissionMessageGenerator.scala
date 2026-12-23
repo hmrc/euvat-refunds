@@ -409,7 +409,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
   private def appendDocumentCopy(document: Document, parent: Element, attachment: SubmissionAttachmentDetails): Unit = {
     val copy = append(document, parent, "DocumentCopy")
     text(document, copy, "FileType", attachmentMimeType(attachment.fileType))
-    text(document, copy, "FileName", safeFileName(attachment.fileName))
+    text(document, copy, "FileName", attachmentZipName(attachment))
     attachment.fileDescription
       .filter(_.trim.nonEmpty)
       .foreach(description => text(document, copy, "FileDescription", description.trim))
@@ -475,7 +475,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
     try {
       addZipEntry(zip, "message.xml", fiscalisXml.getBytes(StandardCharsets.UTF_8))
       attachments.foreach { attachment =>
-        val name = safeFileName(attachment.fileName)
+        val name = attachmentZipName(attachment)
         val content = required(attachment.fileContent, s"attachment content for $name")
         val bytes =
           try Base64.getDecoder.decode(content)
@@ -504,6 +504,11 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
       throw new IllegalStateException("Attachment file name is invalid")
     }
     name
+  }
+
+  private def attachmentZipName(attachment: SubmissionAttachmentDetails): String = {
+    val number = required(attachment.attachmentNumber, "attachment number")
+    s"${number}_${safeFileName(attachment.fileName)}"
   }
 
   private def refundCountry(application: SubmissionApplicationDetails): String =
