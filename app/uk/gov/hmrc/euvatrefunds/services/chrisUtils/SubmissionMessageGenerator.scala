@@ -205,7 +205,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
         val address = Seq(facts.addressLine1, facts.addressLine2, facts.addressLine3, facts.addressLine4, facts.addressLine5).flatten
           .map(_.trim)
           .filter(_.nonEmpty)
-          .mkString(" ")
+          .mkString("\n")
         (name, address)
     }
 
@@ -365,7 +365,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
       document,
       parent,
       "AddressFree",
-      addressLines.flatten.map(_.trim).filter(_.nonEmpty).mkString(" ")
+      addressLines.flatten.map(_.trim).filter(_.nonEmpty).mkString("\n")
     )
   }
 

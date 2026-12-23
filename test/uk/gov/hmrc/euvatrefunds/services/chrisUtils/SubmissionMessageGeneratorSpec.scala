@@ -146,7 +146,7 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       )
 
       withoutElementPrefixes(generated.fiscalisXml) should include("<NameFree>Example Trader</NameFree>")
-      withoutElementPrefixes(generated.fiscalisXml) should include("<AddressFree>First line Third line</AddressFree>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<AddressFree>First line\nThird line</AddressFree>")
       withoutElementPrefixes(generated.fiscalisXml) should include("<FileType>image/jpeg</FileType>")
       withoutElementPrefixes(generated.fiscalisXml) should include("<IBAN>DE89370400440532013000</IBAN>")
       generated.envelopeXml                         should include("<System>Portal</System>")
@@ -285,7 +285,7 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         simplifiedInvoiceIndicator  = Some("N"),
         supplierName                = Some("Purchase Supplier"),
         supplierAddressLine1        = Some("Purchase Street"),
-        supplierAddressLine2        = None,
+        supplierAddressLine2        = Some("Unit 2"),
         supplierAddressLine3        = None,
         supplierVatNumber           = Some("123456"),
         supplierTaxIdentifier       = None,
@@ -319,6 +319,7 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       withoutElementPrefixes(generated.fiscalisXml) should include("<ImportInformation>")
       withoutElementPrefixes(generated.fiscalisXml) should include("<PurchaseInformation simplifiedInvoice=\"false\">")
       withoutElementPrefixes(generated.fiscalisXml) should include("<PurchaseInformation simplifiedInvoice=\"true\">")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<AddressFree>Purchase Street\nUnit 2</AddressFree>")
       withoutElementPrefixes(generated.fiscalisXml) should include("<ReferenceInformation>Import-1</ReferenceInformation>")
       withoutElementPrefixes(generated.fiscalisXml) should include("<ReferenceNumber>SAD-REF-2</ReferenceNumber>")
       withoutElementPrefixes(generated.fiscalisXml) should include("<FreeText language=\"en\">Office supplies</FreeText>")
