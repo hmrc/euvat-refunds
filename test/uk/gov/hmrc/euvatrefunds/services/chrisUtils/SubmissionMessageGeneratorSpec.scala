@@ -241,6 +241,21 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       withoutElementPrefixes(generated.fiscalisXml) should include("<AddressFree/>")
     }
 
+    "separate each applicant address line with a newline" in {
+      val facts = knownFacts.copy(
+        addressLine1 = Some("Line 1"),
+        addressLine2 = Some("Line 2"),
+        addressLine3 = Some("Line 3"),
+        addressLine4 = Some("Line 4"),
+        addressLine5 = Some("Line 5")
+      )
+      val generated = generateSubmission(applicantFacts = Some(facts))
+
+      withoutElementPrefixes(generated.fiscalisXml) should include(
+        "<AddressFree>Line 1\nLine 2\nLine 3\nLine 4\nLine 5</AddressFree>"
+      )
+    }
+
     "serialize the refunding country code without schema validation" in {
       val generated = generator.generate(
         application.copy(refundingCountryCode = Some("INVALID")),
