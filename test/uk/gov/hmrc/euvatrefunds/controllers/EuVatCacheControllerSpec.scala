@@ -185,7 +185,7 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
 
       val result = callKnownFactsByVrnEndpoint("123456789")
 
-      status(result) shouldBe OK
+      status(result)        shouldBe OK
       contentAsJson(result) shouldBe Json.toJson(facts)
     }
   }
