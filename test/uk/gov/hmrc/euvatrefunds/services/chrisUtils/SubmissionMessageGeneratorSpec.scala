@@ -305,7 +305,7 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         hasSadReferenceNumber       = Some("N"),
         referenceInformation        = Some("Import-1"),
         issuingDate                 = Some(LocalDateTime.parse("2025-02-01T00:00:00")),
-        supplierName                = Some("Import Supplier"),
+        supplierName                = Some("  Import   Supplier Ltd  "),
         supplierAddressLine1        = Some("Import Street"),
         supplierAddressLine2        = None,
         supplierAddressLine3        = None,
@@ -321,7 +321,7 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         goodsDescriptionText        = None,
         goodsDescriptionSubCategory = None,
         simplifiedInvoiceIndicator  = Some("N"),
-        supplierName                = Some("Purchase Supplier"),
+        supplierName                = Some("  Purchase   Supplier Ltd  "),
         supplierAddressLine1        = Some("Purchase Street"),
         supplierAddressLine2        = Some("Unit 2"),
         supplierAddressLine3        = None,
@@ -357,6 +357,8 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
       withoutElementPrefixes(generated.fiscalisXml) should include("<ImportInformation>")
       withoutElementPrefixes(generated.fiscalisXml) should include("<PurchaseInformation simplifiedInvoice=\"false\">")
       withoutElementPrefixes(generated.fiscalisXml) should include("<PurchaseInformation simplifiedInvoice=\"true\">")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<NameFree>Import Supplier Ltd</NameFree>")
+      withoutElementPrefixes(generated.fiscalisXml) should include("<NameFree>Purchase Supplier Ltd</NameFree>")
       withoutElementPrefixes(generated.fiscalisXml) should include("<AddressFree>Purchase Street\nUnit 2</AddressFree>")
       withoutElementPrefixes(generated.fiscalisXml) should include("<ReferenceInformation>Import-1</ReferenceInformation>")
       withoutElementPrefixes(generated.fiscalisXml) should include("<ReferenceNumber>SAD-REF-2</ReferenceNumber>")

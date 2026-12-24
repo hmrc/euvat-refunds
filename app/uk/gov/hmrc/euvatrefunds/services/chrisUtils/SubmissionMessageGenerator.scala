@@ -361,7 +361,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
 
   private def appendSupplierBase(document: Document, parent: Element, name: Option[String], addressLines: Seq[Option[String]]): Unit = {
     val nameElement = append(document, parent, "Name")
-    textInNamespace(document, nameElement, commonNamespace, "NameFree", name.map(_.trim).getOrElse(""))
+    textInNamespace(document, nameElement, commonNamespace, "NameFree", name.map(trimBetweenWords).getOrElse(""))
     text(
       document,
       parent,
@@ -369,6 +369,9 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
       addressLines.flatten.map(_.trim).filter(_.nonEmpty).mkString("\n")
     )
   }
+
+  private def trimBetweenWords(value: String): String =
+    value.trim.replaceAll("\\s{1,}", " ")
 
   private def appendGoodsDescription(
     document: Document,
