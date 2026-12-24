@@ -269,12 +269,13 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
         addressLine2 = Some("Line 2"),
         addressLine3 = Some("Line 3"),
         addressLine4 = Some("Line 4"),
-        addressLine5 = Some("Line 5")
+        addressLine5 = Some("Line 5"),
+        postCode     = Some("AB12 3CD")
       )
       val generated = generateSubmission(applicantFacts = Some(facts))
 
       withoutElementPrefixes(generated.fiscalisXml) should include(
-        "<AddressFree>Line 1\nLine 2\nLine 3\nLine 4\nLine 5</AddressFree>"
+        "<AddressFree>Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nAB12 3CD</AddressFree>"
       )
     }
 

@@ -202,10 +202,11 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
           .getOrElse {
             throw new IllegalStateException(s"$traderDescription known facts must contain a trader name")
           }
-        val address = Seq(facts.addressLine1, facts.addressLine2, facts.addressLine3, facts.addressLine4, facts.addressLine5).flatten
-          .map(_.trim)
-          .filter(_.nonEmpty)
-          .mkString("\n")
+        val address =
+          Seq(facts.addressLine1, facts.addressLine2, facts.addressLine3, facts.addressLine4, facts.addressLine5, facts.postCode).flatten
+            .map(_.trim)
+            .filter(_.nonEmpty)
+            .mkString("\n")
         (name, address)
     }
 
