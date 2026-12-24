@@ -91,7 +91,7 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
 
   private val knownFacts = TraderKnownFactsResponse(
     vatRegNumber = 123456789,
-    traderName   = Some("  Example Trader  "),
+    traderName   = Some("  Example   Trader  "),
     addressLine1 = Some("  First line "),
     addressLine2 = Some(" "),
     addressLine3 = Some("Third line"),
@@ -369,7 +369,7 @@ class SubmissionMessageGeneratorSpec extends AnyWordSpec with Matchers {
 
     "include representative details, normalize identifiers, and map refunding country aliases" in {
       val representativeFacts = knownFacts.copy(
-        traderName   = Some("  Agent & Company  "),
+        traderName   = Some("  Agent   & Company  "),
         addressLine1 = Some("  Agent Street "),
         addressLine2 = None,
         addressLine3 = None

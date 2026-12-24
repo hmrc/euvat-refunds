@@ -197,7 +197,7 @@ class SubmissionMessageGenerator @Inject() (appConfig: AppConfig) {
       case Some(facts) =>
         val name = facts.traderName
           .flatMap(Option(_))
-          .map(_.trim)
+          .map(trimBetweenWords)
           .filter(value => value.nonEmpty && !value.equalsIgnoreCase("unknown"))
           .getOrElse {
             throw new IllegalStateException(s"$traderDescription known facts must contain a trader name")
