@@ -17,6 +17,7 @@
 package uk.gov.hmrc.euvatrefunds.models.requests
 
 import play.api.mvc.{Request, WrappedRequest}
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.http.SessionId
 
 case class AuthenticatedRequest[A](
@@ -25,8 +26,10 @@ case class AuthenticatedRequest[A](
   sessionId: SessionId,
   identifierName: String,
   identifierValue: String,
-  isAgent: Boolean
+  submitter: SubmissionSubmitter
 ) extends WrappedRequest[A](request) {
+
+  def isAgent: Boolean = submitter == SubmissionSubmitter.Agent
 
   lazy val sessionData =
     s"credId = $credId, sessionId = $sessionId, identifierName = $identifierName, identifierValue = $identifierValue, isAgent = $isAgent"

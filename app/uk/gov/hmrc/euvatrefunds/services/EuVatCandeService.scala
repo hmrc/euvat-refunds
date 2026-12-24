@@ -76,6 +76,23 @@ class EuVatCandeService @Inject() (
     }
   }
 
+  def updateEncryptionStatus(
+    updateRequest: UpdateApplicationDetailsRequest,
+    decryptedIbanCode: Option[String],
+    decryptedBicCode: Option[String]
+  )(implicit hc: HeaderCarrier): Future[UpdateApplicationDetailsResponse] = {
+    val maskedRequest = updateRequest.copy(
+      ibanCode         = decryptedIbanCode.map(maskLastFour),
+      bicCode          = decryptedBicCode.map(maskLastFour),
+      encryptionStatus = Some("M")
+    )
+
+    updateApplicationDetails(maskedRequest)
+  }
+
+  private def maskLastFour(value: String): String =
+    "*" * value.dropRight(4).length + value.takeRight(4)
+
   def getImportDetails(applicationId: Long, itemNumber: Int)(implicit hc: HeaderCarrier): Future[GetImportDetailsResponse] = {
     if (candeStubbed) {
       euVatStubsConnector.getImportDetails(applicationId, itemNumber)
@@ -234,6 +251,14 @@ class EuVatCandeService @Inject() (
     }
   }
 
+  def updateApplicationVersion(request: UpdateApplicationVersionRequest)(implicit hc: HeaderCarrier): Future[UpdateApplicationVersionResponse] = {
+    if (candeStubbed) {
+      euVatStubsConnector.updateApplicationVersion(request)
+    } else {
+      rdsCandeProxyConnector.updateApplicationVersion(request)
+    }
+  }
+
   def getApplicationCounts(applicationId: Long)(implicit hc: HeaderCarrier): Future[ApplicationCountsResponse] = {
     if (candeStubbed) {
       euVatStubsConnector.getApplicationCounts(applicationId)
@@ -247,6 +272,14 @@ class EuVatCandeService @Inject() (
       euVatStubsConnector.getSubmissionDateTime(applicationId)
     } else {
       rdsCandeProxyConnector.getSubmissionDateTime(applicationId)
+    }
+  }
+
+  def updateSubmissionSuccess(request: UpdateSubmissionSuccessRequest)(implicit hc: HeaderCarrier): Future[UpdateSubmissionSuccessResponse] = {
+    if (candeStubbed) {
+      euVatStubsConnector.updateSubmissionSuccess(request)
+    } else {
+      rdsCandeProxyConnector.updateSubmissionSuccess(request)
     }
   }
 }

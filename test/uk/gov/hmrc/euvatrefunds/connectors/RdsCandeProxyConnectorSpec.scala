@@ -817,4 +817,35 @@ class RdsCandeProxyConnectorSpec
     }
   }
 
+  "EuVatStubsConnector.updateSubmissionSuccess" should {
+    val request = UpdateSubmissionSuccessRequest(
+      applicationId        = 2L,
+      applicationStatus    = "D",
+      submitterId          = "na",
+      submitterType        = "na",
+      updateSequenceNumber = 3
+    )
+    val response = UpdateSubmissionSuccessResponse(4)
+
+    "put the update submission status to the rds-cande-proxy" in {
+      stubFor(
+        put(urlEqualTo("/rds-cande-proxy/euvat/update-success-response"))
+          .withRequestBody(equalToJson(Json.toJson(request).toString))
+          .willReturn(aResponse().withStatus(200).withBody(Json.toJson(response).toString))
+      )
+
+      connector.updateSubmissionSuccess(request).futureValue shouldBe response
+    }
+
+    "return error when rds-cande-proxy returns 500" in {
+      stubFor(
+        put(urlEqualTo("/rds-cande-proxy/euvat/update-success-response"))
+          .withRequestBody(equalToJson(Json.toJson(request).toString))
+          .willReturn(aResponse().withStatus(500))
+      )
+
+      connector.updateSubmissionSuccess(request).failed.futureValue shouldBe an[UpstreamErrorResponse]
+    }
+  }
+
 }

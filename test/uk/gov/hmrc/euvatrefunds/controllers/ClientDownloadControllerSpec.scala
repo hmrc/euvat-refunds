@@ -26,6 +26,7 @@ import play.api.mvc.{AnyContent, BodyParser, Request, Result}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
 import uk.gov.hmrc.euvatrefunds.models.responses.ProcessWaitTimes
 import uk.gov.hmrc.euvatrefunds.services.ClientDownloadService
@@ -41,7 +42,16 @@ class ClientDownloadControllerSpec extends AnyWordSpec with Matchers with Mockit
       override def parser: BodyParser[AnyContent] = stubControllerComponents().parsers.defaultBodyParser
       override protected def executionContext: ExecutionContext = ec
       override def invokeBlock[A](request: Request[A], block: AuthenticatedRequest[A] => Future[Result]): Future[Result] =
-        block(AuthenticatedRequest(request, "credential-123", SessionId("session-123"), identifierName, "agent-456", isAgent = true))
+        block(
+          AuthenticatedRequest(
+            request         = request,
+            credId          = "credential-123",
+            sessionId       = SessionId("session-123"),
+            identifierName  = identifierName,
+            identifierValue = "agent-456",
+            submitter       = SubmissionSubmitter.Agent
+          )
+        )
     }
     new ClientDownloadController(auth, service, stubControllerComponents())
   }
