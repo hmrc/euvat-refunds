@@ -61,7 +61,7 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         sessionId       = SessionId("session-123"),
         identifierName  = identifier,
         identifierValue = "999108",
-        submitter       = SubmissionSubmitter.Agent
+        submitter       = if agent then SubmissionSubmitter.Agent else SubmissionSubmitter.Company
       )
       block(fakeAuthReq)
     }

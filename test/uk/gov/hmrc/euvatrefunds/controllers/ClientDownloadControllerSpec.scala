@@ -50,7 +50,7 @@ class ClientDownloadControllerSpec extends AnyWordSpec with Matchers with Mockit
             sessionId       = SessionId("session-123"),
             identifierName  = identifierName,
             identifierValue = "agent-456",
-            submitter       = SubmissionSubmitter.Agent
+            submitter       = if isAgent then SubmissionSubmitter.Agent else SubmissionSubmitter.Company
           )
         )
     }

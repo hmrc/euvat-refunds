@@ -107,179 +107,180 @@ class RdsCacheProxyConnectorSpec
 
         connector.getAgentClientList(10, 5).failed.futureValue shouldBe a[Exception]
       }
-      
-    "fail to decode a 204 response from rds-cache-proxy" in {
-      stubFor(
-        get(urlEqualTo(path))
-          .willReturn(aResponse().withStatus(204))
-      )
 
-      connector.getTraderKnownFacts().failed.futureValue shouldBe a[Exception]
+      "fail to decode a 204 response from rds-cache-proxy" in {
+        stubFor(
+          get(urlEqualTo(path))
+            .willReturn(aResponse().withStatus(204))
+        )
+
+        connector.getTraderKnownFacts().failed.futureValue shouldBe a[Exception]
+      }
+
+      "fail to decode a null response from rds-cache-proxy" in {
+        stubFor(
+          get(urlEqualTo(path))
+            .willReturn(aResponse().withStatus(200).withBody("null"))
+        )
+
+        connector.getTraderKnownFacts().failed.futureValue shouldBe a[Exception]
+      }
+
+      "fail when rds-cache-proxy returns an unexpected error" in {
+        stubFor(
+          get(urlEqualTo(path))
+            .willReturn(aResponse().withStatus(500))
+        )
+
+        connector.getTraderKnownFacts().failed.futureValue shouldBe a[UpstreamErrorResponse]
+      }
     }
 
-    "fail to decode a null response from rds-cache-proxy" in {
-      stubFor(
-        get(urlEqualTo(path))
-          .willReturn(aResponse().withStatus(200).withBody("null"))
-      )
+    "RdsCacheProxyConnector.getClientListDownloadStatus" should {
 
-      connector.getTraderKnownFacts().failed.futureValue shouldBe a[Exception]
-    }
+      val credentialId = "cred-123"
+      val serviceName = "EUVAT"
+      val gracePeriod = 14400
 
-    "fail when rds-cache-proxy returns an unexpected error" in {
-      stubFor(
-        get(urlEqualTo(path))
-          .willReturn(aResponse().withStatus(500))
-      )
+      "return -1 when an update is required" in {
+        val expectedResponse = ClientListDownloadStatusResponse("-1")
 
-      connector.getTraderKnownFacts().failed.futureValue shouldBe a[UpstreamErrorResponse]
-    }
-  }
+        stubFor(
+          get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+            .withQueryParam("credentialId", equalTo(credentialId))
+            .withQueryParam("serviceName", equalTo(serviceName))
+            .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+            .willReturn(
+              aResponse()
+                .withStatus(200)
+                .withHeader("Content-Type", "application/json")
+                .withBody(Json.toJson(expectedResponse).toString)
+            )
+        )
 
-  "RdsCacheProxyConnector.getClientListDownloadStatus" should {
+        connector
+          .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+          .futureValue shouldBe expectedResponse
+      }
 
-    val credentialId = "cred-123"
-    val serviceName = "EUVAT"
-    val gracePeriod = 14400
+      "return 0 when an update is in progress" in {
+        val expectedResponse = ClientListDownloadStatusResponse("0")
 
-    "return -1 when an update is required" in {
-      val expectedResponse = ClientListDownloadStatusResponse("-1")
+        stubFor(
+          get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+            .withQueryParam("credentialId", equalTo(credentialId))
+            .withQueryParam("serviceName", equalTo(serviceName))
+            .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+            .willReturn(
+              aResponse()
+                .withStatus(200)
+                .withHeader("Content-Type", "application/json")
+                .withBody(Json.toJson(expectedResponse).toString)
+            )
+        )
 
-      stubFor(
-        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
-          .withQueryParam("credentialId", equalTo(credentialId))
-          .withQueryParam("serviceName", equalTo(serviceName))
-          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
-          .willReturn(
-            aResponse()
-              .withStatus(200)
-              .withHeader("Content-Type", "application/json")
-              .withBody(Json.toJson(expectedResponse).toString)
-          )
-      )
+        connector
+          .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+          .futureValue shouldBe expectedResponse
+      }
 
-      connector
-        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
-        .futureValue shouldBe expectedResponse
-    }
+      "return 1 when the last update succeeded" in {
+        val expectedResponse = ClientListDownloadStatusResponse("1")
 
-    "return 0 when an update is in progress" in {
-      val expectedResponse = ClientListDownloadStatusResponse("0")
+        stubFor(
+          get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+            .withQueryParam("credentialId", equalTo(credentialId))
+            .withQueryParam("serviceName", equalTo(serviceName))
+            .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+            .willReturn(
+              aResponse()
+                .withStatus(200)
+                .withHeader("Content-Type", "application/json")
+                .withBody(Json.toJson(expectedResponse).toString)
+            )
+        )
 
-      stubFor(
-        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
-          .withQueryParam("credentialId", equalTo(credentialId))
-          .withQueryParam("serviceName", equalTo(serviceName))
-          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
-          .willReturn(
-            aResponse()
-              .withStatus(200)
-              .withHeader("Content-Type", "application/json")
-              .withBody(Json.toJson(expectedResponse).toString)
-          )
-      )
+        connector
+          .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+          .futureValue shouldBe expectedResponse
+      }
 
-      connector
-        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
-        .futureValue shouldBe expectedResponse
-    }
+      "return 2 when the last update failed" in {
+        val expectedResponse = ClientListDownloadStatusResponse("2")
 
-    "return 1 when the last update succeeded" in {
-      val expectedResponse = ClientListDownloadStatusResponse("1")
+        stubFor(
+          get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+            .withQueryParam("credentialId", equalTo(credentialId))
+            .withQueryParam("serviceName", equalTo(serviceName))
+            .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+            .willReturn(
+              aResponse()
+                .withStatus(200)
+                .withHeader("Content-Type", "application/json")
+                .withBody(Json.toJson(expectedResponse).toString)
+            )
+        )
 
-      stubFor(
-        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
-          .withQueryParam("credentialId", equalTo(credentialId))
-          .withQueryParam("serviceName", equalTo(serviceName))
-          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
-          .willReturn(
-            aResponse()
-              .withStatus(200)
-              .withHeader("Content-Type", "application/json")
-              .withBody(Json.toJson(expectedResponse).toString)
-          )
-      )
+        connector
+          .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+          .futureValue shouldBe expectedResponse
+      }
 
-      connector
-        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
-        .futureValue shouldBe expectedResponse
-    }
+      "pass a custom grace period to rds-datacache-proxy" in {
+        val customGracePeriod = 3600
+        val expectedResponse = ClientListDownloadStatusResponse("1")
 
-    "return 2 when the last update failed" in {
-      val expectedResponse = ClientListDownloadStatusResponse("2")
+        stubFor(
+          get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+            .withQueryParam("credentialId", equalTo(credentialId))
+            .withQueryParam("serviceName", equalTo(serviceName))
+            .withQueryParam("gracePeriod", equalTo(customGracePeriod.toString))
+            .willReturn(
+              aResponse()
+                .withStatus(200)
+                .withHeader("Content-Type", "application/json")
+                .withBody(Json.toJson(expectedResponse).toString)
+            )
+        )
 
-      stubFor(
-        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
-          .withQueryParam("credentialId", equalTo(credentialId))
-          .withQueryParam("serviceName", equalTo(serviceName))
-          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
-          .willReturn(
-            aResponse()
-              .withStatus(200)
-              .withHeader("Content-Type", "application/json")
-              .withBody(Json.toJson(expectedResponse).toString)
-          )
-      )
+        connector
+          .getClientListDownloadStatus(credentialId, serviceName, customGracePeriod)
+          .futureValue shouldBe expectedResponse
+      }
 
-      connector
-        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
-        .futureValue shouldBe expectedResponse
-    }
+      "propagate an error when rds-datacache-proxy returns 404" in {
+        stubFor(
+          get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+            .withQueryParam("credentialId", equalTo(credentialId))
+            .withQueryParam("serviceName", equalTo(serviceName))
+            .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+            .willReturn(
+              aResponse().withStatus(404)
+            )
+        )
 
-    "pass a custom grace period to rds-datacache-proxy" in {
-      val customGracePeriod = 3600
-      val expectedResponse = ClientListDownloadStatusResponse("1")
+        connector
+          .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+          .failed
+          .futureValue shouldBe a[UpstreamErrorResponse]
+      }
 
-      stubFor(
-        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
-          .withQueryParam("credentialId", equalTo(credentialId))
-          .withQueryParam("serviceName", equalTo(serviceName))
-          .withQueryParam("gracePeriod", equalTo(customGracePeriod.toString))
-          .willReturn(
-            aResponse()
-              .withStatus(200)
-              .withHeader("Content-Type", "application/json")
-              .withBody(Json.toJson(expectedResponse).toString)
-          )
-      )
+      "propagate an error when rds-datacache-proxy returns 500" in {
+        stubFor(
+          get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
+            .withQueryParam("credentialId", equalTo(credentialId))
+            .withQueryParam("serviceName", equalTo(serviceName))
+            .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
+            .willReturn(
+              aResponse().withStatus(500)
+            )
+        )
 
-      connector
-        .getClientListDownloadStatus(credentialId, serviceName, customGracePeriod)
-        .futureValue shouldBe expectedResponse
-    }
-
-    "propagate an error when rds-datacache-proxy returns 404" in {
-      stubFor(
-        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
-          .withQueryParam("credentialId", equalTo(credentialId))
-          .withQueryParam("serviceName", equalTo(serviceName))
-          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
-          .willReturn(
-            aResponse().withStatus(404)
-          )
-      )
-
-      connector
-        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
-        .failed
-        .futureValue shouldBe a[UpstreamErrorResponse]
-    }
-
-    "propagate an error when rds-datacache-proxy returns 500" in {
-      stubFor(
-        get(urlPathEqualTo("/rds-datacache-proxy/euvat/client-list-status"))
-          .withQueryParam("credentialId", equalTo(credentialId))
-          .withQueryParam("serviceName", equalTo(serviceName))
-          .withQueryParam("gracePeriod", equalTo(gracePeriod.toString))
-          .willReturn(
-            aResponse().withStatus(500)
-          )
-      )
-
-      connector
-        .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
-        .failed
-        .futureValue shouldBe a[UpstreamErrorResponse]
+        connector
+          .getClientListDownloadStatus(credentialId, serviceName, gracePeriod)
+          .failed
+          .futureValue shouldBe a[UpstreamErrorResponse]
+      }
     }
   }
 }
