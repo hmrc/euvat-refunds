@@ -33,6 +33,17 @@ class AppConfigSpec extends AnyWordSpec with Matchers {
       appConfig.appName shouldBe "test-service"
     }
 
+    "combine refund create and amend VRNs for exempt applicants" in {
+      val config = Configuration(
+        "appName"                      -> "test-service",
+        "allowlist.refund.create.vrns" -> Seq("111111111", "222222222"),
+        "allowlist.refund.amend.vrns"  -> Seq("222222222", "333333333")
+      )
+
+      val appConfig = new AppConfig(config)
+      appConfig.exemptVatRegistrationNumbers shouldBe Set("111111111", "222222222", "333333333")
+    }
+
     "build baseUrl correctly from microservice config for rds-cande" in {
       val config = Configuration(
         "appName"                                        -> "test-service",

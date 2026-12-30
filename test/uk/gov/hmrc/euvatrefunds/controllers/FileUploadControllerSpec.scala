@@ -28,6 +28,7 @@ import play.api.mvc.{AnyContent, BodyParser, Request, Result}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.UploadSummary
 import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
 import uk.gov.hmrc.euvatrefunds.models.responses.{CreateUploadTrackingResponse, UploadSummaryResponse}
@@ -69,7 +70,7 @@ class FileUploadControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
             sessionId       = SessionId("session-123"),
             identifierName  = "VatRegNo",
             identifierValue = "999108",
-            isAgent         = false
+            submitter       = SubmissionSubmitter.Company
           )
 
         block(authenticatedRequest)

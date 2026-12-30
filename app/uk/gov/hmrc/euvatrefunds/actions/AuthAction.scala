@@ -22,7 +22,7 @@ import play.api.mvc.Results.Unauthorized
 import uk.gov.hmrc.auth.core.retrieve.v2.Retrievals
 import uk.gov.hmrc.auth.core.retrieve.~
 import uk.gov.hmrc.auth.core.*
-import uk.gov.hmrc.auth.core.AffinityGroup.Agent
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
 import uk.gov.hmrc.http.{HeaderCarrier, SessionId, UnauthorizedException}
 import uk.gov.hmrc.play.http.HeaderCarrierConverter
@@ -42,13 +42,15 @@ class DefaultAuthAction @Inject() (
     affinityGroup: AffinityGroup,
     enrolments: Enrolments
   ): Option[EnrolmentIdentifier] =
-    enrolments.enrolments.collectFirst:
-      case e @ Enrolment("HMRC-EU-REF-ORG", identifiers, _, _) if e.isActivated && affinityGroup != Agent =>
-        e.identifiers.filter(_.key == "VATRegNo").head
-      case e @ Enrolment("HMCE-VAT-AGNT", identifiers, _, _) if e.isActivated && affinityGroup == Agent =>
-        e.identifiers.filter(_.key == "AgentRefNo").head
-      case e @ Enrolment("HMRC-NOVRN-AGNT", identifiers, _, _) if e.isActivated && affinityGroup == Agent =>
-        e.identifiers.filter(_.key == "VATAgentRefNo").head
+    enrolments.enrolments
+      .collectFirst:
+        case e @ Enrolment("HMRC-EU-REF-ORG", _, _, _) if e.isActivated && affinityGroup != AffinityGroup.Agent =>
+          e.identifiers.find(id => id.key == "VATRegNo" && id.value.trim.nonEmpty)
+        case e @ Enrolment("HMCE-VAT-AGNT", _, _, _) if e.isActivated && affinityGroup == AffinityGroup.Agent =>
+          e.identifiers.find(id => id.key == "AgentRefNo" && id.value.trim.nonEmpty)
+        case e @ Enrolment("HMRC-NOVRN-AGNT", _, _, _) if e.isActivated && affinityGroup == AffinityGroup.Agent =>
+          e.identifiers.find(id => id.key == "VATAgentRefNo" && id.value.trim.nonEmpty)
+      .flatten
 
   override def invokeBlock[A](
     request: Request[A],
@@ -72,7 +74,7 @@ class DefaultAuthAction @Inject() (
                   sessionId       = sessionId,
                   identifierName  = supportedIdentifier.key,
                   identifierValue = supportedIdentifier.value,
-                  isAgent         = affinityGroup == Agent
+                  submitter       = SubmissionSubmitter.fromAffinityGroup(affinityGroup)
                 )
               )
         case _ =>
