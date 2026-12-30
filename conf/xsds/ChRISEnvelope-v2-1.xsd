@@ -1,0 +1,303 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xsd:schema targetNamespace="http://www.hmrc.gov.uk/ChRIS/Envelope/2"
+	xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+	xmlns:ChRISEnvelope="http://www.hmrc.gov.uk/ChRIS/Envelope/2"
+	elementFormDefault="qualified" attributeFormDefault="unqualified"
+	version="2.1">
+	<xsd:simpleType name="ChRISNameString">
+		<xsd:restriction base="xsd:string">
+			<xsd:pattern value="[A-Za-z0-9\-\._]*" />
+		</xsd:restriction>
+	</xsd:simpleType>
+	<xsd:element name="ChRISEnvelope">
+		<xsd:complexType>
+			<xsd:sequence>
+				<xsd:element name="EnvelopeVersion" type="xsd:string"
+					fixed="2.0">
+					<xsd:annotation>
+						<xsd:documentation>
+							Version of the envelope being used
+						</xsd:documentation>
+					</xsd:annotation>
+				</xsd:element>
+				<xsd:element name="Header">
+					<xsd:complexType>
+						<xsd:sequence>
+							<xsd:element name="CorrelatingID"
+								minOccurs="0">
+								<xsd:annotation>
+									<xsd:documentation>
+										When DSP is used this will
+										contain the external id assigned
+										by ChRIS to represent the
+										submision
+									</xsd:documentation>
+								</xsd:annotation>
+								<xsd:simpleType>
+									<xsd:restriction
+										base="ChRISEnvelope:ChRISNameString">
+										<xsd:minLength value="0" />
+										<xsd:maxLength value="32" />
+									</xsd:restriction>
+								</xsd:simpleType>
+							</xsd:element>
+							<xsd:element name="MessageClass">
+								<xsd:annotation>
+									<xsd:documentation>
+										Each message type going through
+										the system has a unique
+										identifier. This can be used to
+										indicate the schema of the
+										document enclosed in the Body
+										element.
+									</xsd:documentation>
+								</xsd:annotation>
+								<xsd:simpleType>
+									<xsd:restriction
+										base="ChRISEnvelope:ChRISNameString">
+										<xsd:minLength value="4" />
+										<xsd:maxLength value="32" />
+									</xsd:restriction>
+								</xsd:simpleType>
+							</xsd:element>
+							<xsd:element name="Qualifier">
+								<xsd:annotation>
+									<xsd:documentation>
+										The direction of the message.
+										For example the submission could
+										be a request or an
+										acknowledgement
+									</xsd:documentation>
+								</xsd:annotation>
+								<xsd:simpleType>
+									<xsd:restriction
+										base="xsd:string">
+										<xsd:enumeration
+											value="request" />
+										<xsd:enumeration
+											value="response" />
+										<xsd:enumeration
+											value="acknowledgement" />
+										<xsd:enumeration value="poll" />
+									</xsd:restriction>
+								</xsd:simpleType>
+							</xsd:element>
+							<xsd:element name="TransactionID"
+								minOccurs="0">
+								<xsd:annotation>
+									<xsd:documentation>
+										This is an ID field used by the
+										submitter. This ID can be passed
+										to tracking services so your
+										submission can be tracked
+										through ChRIS
+									</xsd:documentation>
+								</xsd:annotation>
+								<xsd:simpleType>
+									<xsd:restriction
+										base="xsd:string">
+										<xsd:minLength value="0" />
+										<xsd:maxLength value="32" />
+										<xsd:pattern
+											value="[0-9A-F]{0,32}" />
+									</xsd:restriction>
+								</xsd:simpleType>
+							</xsd:element>
+							<xsd:element name="Function">
+								<xsd:annotation>
+									<xsd:documentation>
+										Specfies the action required by
+										this submission
+									</xsd:documentation>
+								</xsd:annotation>
+								<xsd:simpleType>
+									<xsd:restriction
+										base="xsd:string">
+										<xsd:enumeration value="submit" />
+										<xsd:enumeration value="test" />
+										<xsd:enumeration value="list" />
+										<xsd:enumeration value="read" />
+										<xsd:enumeration value="delete" />
+										<xsd:enumeration value="add" />
+									</xsd:restriction>
+								</xsd:simpleType>
+							</xsd:element>
+							<xsd:element name="Sender">
+								<xsd:complexType>
+									<xsd:sequence>
+										<xsd:element name="System">
+											<xsd:annotation>
+												<xsd:documentation>
+													The system sending
+													the message.
+												</xsd:documentation>
+											</xsd:annotation>
+											<xsd:simpleType>
+												<xsd:restriction
+													base="ChRISEnvelope:ChRISNameString">
+													<xsd:minLength
+														value="2" />
+													<xsd:maxLength
+														value="32" />
+												</xsd:restriction>
+											</xsd:simpleType>
+										</xsd:element>
+										<xsd:element
+											name="CorrelatingID">
+											<xsd:annotation>
+												<xsd:documentation>
+													Allows the capturing
+													system to assign a
+													unique ID to a
+													message sent to
+													ChRIS. All messages
+													coming into ChRIS
+													must have this ID
+													for tracing
+													purposes.
+												</xsd:documentation>
+											</xsd:annotation>
+											<xsd:simpleType>
+												<xsd:restriction
+													base="ChRISEnvelope:ChRISNameString">
+													<xsd:minLength
+														value="4" />
+													<xsd:maxLength
+														value="32" />
+												</xsd:restriction>
+											</xsd:simpleType>
+										</xsd:element>
+										<xsd:element name="ReceiptDate"
+											type="xsd:dateTime">
+											<xsd:annotation>
+												<xsd:documentation>
+													Time the message was
+													created by the
+													system sending the
+													message. The message
+													was either created
+													or routed through
+													the routed through
+													the sending system
+												</xsd:documentation>
+											</xsd:annotation>
+										</xsd:element>
+										<xsd:element
+											name="VendorDetails" minOccurs="0">
+											<xsd:complexType>
+												<xsd:sequence>
+													<xsd:element
+														name="URI" type="xsd:anyURI" minOccurs="0" />
+													<xsd:element
+														name="Name" type="xsd:string" minOccurs="0" />
+													<xsd:element
+														name="Product" type="xsd:string" minOccurs="0" />
+													<xsd:element
+														name="Version" type="xsd:string" minOccurs="0" />
+												</xsd:sequence>
+											</xsd:complexType>
+										</xsd:element>
+										<xsd:element name="Additions"
+											minOccurs="0">
+											<xsd:annotation>
+												<xsd:documentation>
+													Miscellaneous
+													information that can
+													be added for
+													transmission to the
+													receiving system.
+												</xsd:documentation>
+											</xsd:annotation>
+											<xsd:complexType>
+												<xsd:sequence>
+													<xsd:any
+														namespace="##any" processContents="strict" minOccurs="0"
+														maxOccurs="unbounded" />
+												</xsd:sequence>
+											</xsd:complexType>
+										</xsd:element>
+									</xsd:sequence>
+								</xsd:complexType>
+							</xsd:element>
+							<xsd:element name="ResponseURL"
+								minOccurs="0">
+								<xsd:annotation>
+									<xsd:documentation>
+										When the message is an
+										acknowledgement this field is
+										used to inform the submitter
+										where and when they should poll
+										for the response
+									</xsd:documentation>
+								</xsd:annotation>
+								<xsd:complexType>
+									<xsd:simpleContent>
+										<xsd:extension
+											base="xsd:string">
+											<xsd:attribute
+												name="PollInterval" type="xsd:integer" default="2" />
+										</xsd:extension>
+									</xsd:simpleContent>
+								</xsd:complexType>
+							</xsd:element>
+						</xsd:sequence>
+					</xsd:complexType>
+				</xsd:element>
+				<xsd:element name="ResponseDetails" minOccurs="0">
+					<xsd:annotation>
+						<xsd:documentation>
+							Contains high level details on the response
+							generated by ChRIS
+						</xsd:documentation>
+					</xsd:annotation>
+					<xsd:complexType>
+						<xsd:sequence>
+							<xsd:element name="Error">
+								<xsd:complexType>
+									<xsd:sequence>
+										<xsd:element name="RaisedBy">
+											<xsd:simpleType>
+												<xsd:restriction
+													base="xsd:string" />
+											</xsd:simpleType>
+										</xsd:element>
+										<xsd:element name="Number"
+											type="xsd:integer" minOccurs="0" />
+										<xsd:element name="Type">
+											<xsd:simpleType>
+												<xsd:restriction
+													base="xsd:string">
+													<xsd:enumeration
+														value="fatal" />
+													<xsd:enumeration
+														value="recoverable" />
+													<xsd:enumeration
+														value="business" />
+													<xsd:enumeration
+														value="warning" />
+												</xsd:restriction>
+											</xsd:simpleType>
+										</xsd:element>
+										<xsd:element name="Text"
+											type="xsd:string" minOccurs="0" />
+										<xsd:element name="Location"
+											type="xsd:string" minOccurs="0" />
+									</xsd:sequence>
+								</xsd:complexType>
+							</xsd:element>
+						</xsd:sequence>
+					</xsd:complexType>
+				</xsd:element>
+				<xsd:element name="Body">
+					<xsd:complexType>
+						<xsd:sequence>
+							<xsd:any namespace="##any"
+								processContents="strict" />
+						</xsd:sequence>
+						<xsd:anyAttribute namespace="##any" />
+					</xsd:complexType>
+				</xsd:element>
+			</xsd:sequence>
+		</xsd:complexType>
+	</xsd:element>
+</xsd:schema>

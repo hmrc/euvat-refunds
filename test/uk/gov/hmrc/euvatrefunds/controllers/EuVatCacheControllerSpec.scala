@@ -28,6 +28,7 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
+import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
 import uk.gov.hmrc.euvatrefunds.models.responses.{AgentClient, AgentClientList, ClientListDownloadStatusResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.euvatrefunds.services.EuVatCacheService
@@ -60,7 +61,7 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
         sessionId       = SessionId("session-123"),
         identifierName  = identifier,
         identifierValue = "999108",
-        isAgent         = agent
+        submitter       = SubmissionSubmitter.Agent
       )
       block(fakeAuthReq)
     }
@@ -87,7 +88,7 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
 
     "return 200 with JSON when service returns known facts" in {
       when(service.retrieveTraderKnownFacts(any())(any()))
-        .thenReturn(Future.successful(facts))
+        .thenReturn(Future.successful(Some(facts)))
 
       val result = callEndpoint()
 
@@ -97,7 +98,7 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
 
     "return 200 even if tradeClass is missing (controller does not throw)" in {
       when(service.retrieveTraderKnownFacts(any())(any()))
-        .thenReturn(Future.successful(facts.copy(tradeClass = None)))
+        .thenReturn(Future.successful(Some(facts.copy(tradeClass = None))))
 
       val result = callEndpoint()
 
@@ -107,12 +108,22 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
 
     "return 200 even if VRN is missing (controller does not throw)" in {
       when(service.retrieveTraderKnownFacts(any())(any()))
-        .thenReturn(Future.successful(facts.copy(vatRegNumber = 0)))
+        .thenReturn(Future.successful(Some(facts.copy(vatRegNumber = 0))))
 
       val result = callEndpoint()
 
       status(result)        shouldBe OK
       contentAsJson(result) shouldBe Json.toJson(facts.copy(vatRegNumber = 0))
+    }
+
+    "return JSON null when no known facts are present" in {
+      when(service.retrieveTraderKnownFacts(any())(any()))
+        .thenReturn(Future.successful(None))
+
+      val result = callEndpoint()
+
+      status(result)        shouldBe OK
+      contentAsJson(result) shouldBe play.api.libs.json.JsNull
     }
   }
 
