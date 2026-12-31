@@ -19,7 +19,8 @@ package uk.gov.hmrc.euvatrefunds.services
 import com.google.inject.Inject
 import play.api.Configuration
 import uk.gov.hmrc.euvatrefunds.connectors.{EuVatStubsConnector, RdsCacheProxyConnector}
-import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, TraderKnownFactsResponse}
+import uk.gov.hmrc.euvatrefunds.models.requests.ClientSearch
+import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, ClientSearchResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.http.HeaderCarrier
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -31,6 +32,10 @@ class EuVatCacheService @Inject() (
 )(implicit ec: ExecutionContext) {
 
   private val cacheStubbed: Boolean = configuration.get[Boolean]("feature-switch.rds-datacache-stubbed")
+
+  def searchClients(search: ClientSearch)(implicit hc: HeaderCarrier): Future[ClientSearchResponse] =
+    if (cacheStubbed) euVatStubsConnector.searchClients(search)
+    else rdsDatacacheProxyConnector.searchClients(search)
 
   def retrieveTraderKnownFacts(vrn: String)(implicit hc: HeaderCarrier): Future[Option[TraderKnownFactsResponse]] = {
     if (cacheStubbed) {
