@@ -46,6 +46,11 @@ class EuVatStubsConnector @Inject() (
         else throw UpstreamErrorResponse("Client download initiation failed", response.status)
       }
 
+  def getAgentClientList(start: Int, count: Int)(implicit hc: HeaderCarrier): Future[AgentClientList] =
+    http
+      .get(url"$baseUrl/agent/client-list?start=$start&count=$count")
+      .execute[AgentClientList]
+
   def getTraderKnownFacts(vrn: String)(implicit hc: HeaderCarrier): Future[TraderKnownFactsResponse] =
     http
       .get(url"$baseUrl/traders/get-known-facts/$vrn")
