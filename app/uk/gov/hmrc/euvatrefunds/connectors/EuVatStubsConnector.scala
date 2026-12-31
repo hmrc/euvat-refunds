@@ -235,3 +235,8 @@ class EuVatStubsConnector @Inject() (
     http
       .get(url"$baseUrl/get-application-header/$applicationId")
       .execute[GetApplicationHeaderResponse]
+
+  def hasClient(credentialId: String, vrn: String)(implicit hc: HeaderCarrier): Future[HasClientResponse] =
+    http
+      .get(url"$baseUrl/agents/has-client?credentialId=$credentialId&vrn=$vrn")
+      .execute[HasClientResponse]

@@ -24,7 +24,7 @@ import org.scalatest.wordspec.AnyWordSpec
 import play.api.Configuration
 import play.api.libs.json.Json
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
-import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, TraderKnownFactsResponse}
+import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, HasClientResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.http.UpstreamErrorResponse
 import uk.gov.hmrc.http.test.{HttpClientV2Support, WireMockSupport}
 import uk.gov.hmrc.http.HeaderCarrier
@@ -259,4 +259,39 @@ class RdsCacheProxyConnectorSpec
         .futureValue shouldBe a[UpstreamErrorResponse]
     }
   }
+
+  "RdsCacheProxyConnector.hasClient" should {
+
+    "return exists true when the client is in the agent's list" in {
+      stubFor(
+        get(urlPathEqualTo("/rds-datacache-proxy/euvat/agents/has-client"))
+          .withQueryParam("credentialId", equalTo("cred-123"))
+          .withQueryParam("vrn", equalTo("123456789"))
+          .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody(Json.obj("exists" -> true).toString))
+      )
+
+      connector.hasClient("cred-123", "123456789").futureValue shouldBe HasClientResponse(exists = true)
+    }
+
+    "return exists false when the client is not in the agent's list" in {
+      stubFor(
+        get(urlPathEqualTo("/rds-datacache-proxy/euvat/agents/has-client"))
+          .withQueryParam("credentialId", equalTo("cred-123"))
+          .withQueryParam("vrn", equalTo("123456404"))
+          .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody(Json.obj("exists" -> false).toString))
+      )
+
+      connector.hasClient("cred-123", "123456404").futureValue shouldBe HasClientResponse(exists = false)
+    }
+
+    "fail with an UpstreamErrorResponse when the downstream returns 500" in {
+      stubFor(
+        get(urlPathEqualTo("/rds-datacache-proxy/euvat/agents/has-client"))
+          .willReturn(aResponse().withStatus(500))
+      )
+
+      connector.hasClient("cred-123", "123456500").failed.futureValue shouldBe an[UpstreamErrorResponse]
+    }
+  }
+
 }

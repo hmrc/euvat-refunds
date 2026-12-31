@@ -17,7 +17,8 @@
 package uk.gov.hmrc.euvatrefunds.controllers
 
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.when
+import org.mockito.ArgumentMatchers.eq as eqTo
+import org.mockito.Mockito.{never, reset, verify, when}
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -30,7 +31,7 @@ import uk.gov.hmrc.euvatrefunds.actions.AuthAction
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
 import uk.gov.hmrc.euvatrefunds.models.SubmissionSubmitter
 import uk.gov.hmrc.euvatrefunds.models.requests.AuthenticatedRequest
-import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, TraderKnownFactsResponse}
+import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, HasClientResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.euvatrefunds.services.EuVatCacheService
 import uk.gov.hmrc.http.{HeaderCarrier, SessionId}
 
@@ -184,4 +185,88 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
       status(result) shouldBe INTERNAL_SERVER_ERROR
     }
   }
+
+  "EuVatCacheController.hasClient" should {
+
+    val vrn = "123456789"
+
+    def nonAgentAuthAction: AuthAction = new AuthAction {
+      override def parser: BodyParser[AnyContent] = stubControllerComponents().parsers.defaultBodyParser
+      override protected def executionContext: ExecutionContext = ec
+
+      override def invokeBlock[A](request: Request[A], block: AuthenticatedRequest[A] => Future[Result]): Future[Result] =
+        block(
+          AuthenticatedRequest(
+            request,
+            credId          = "cred-456",
+            sessionId       = SessionId("session-456"),
+            identifierName  = "VATRegNo",
+            identifierValue = "123456789",
+            submitter       = SubmissionSubmitter.Company
+          )
+        )
+    }
+
+    def callHasClient(vrnParam: String = vrn, ctrl: EuVatCacheController = controller): Future[Result] =
+      ctrl.hasClient(vrnParam)(FakeRequest(GET, s"/agents/has-client/$vrnParam"))
+
+    "return 200 with exists true when the client is in the agent's list" in {
+      reset(service)
+      when(service.hasClient(eqTo("cred-123"), eqTo(vrn))(any[HeaderCarrier]))
+        .thenReturn(Future.successful(HasClientResponse(exists = true)))
+
+      val result = callHasClient()
+
+      status(result)        shouldBe OK
+      contentAsJson(result) shouldBe Json.obj("exists" -> true)
+    }
+
+    "return 200 with exists false when the client is not in the agent's list" in {
+      reset(service)
+      when(service.hasClient(eqTo("cred-123"), eqTo(vrn))(any[HeaderCarrier]))
+        .thenReturn(Future.successful(HasClientResponse(exists = false)))
+
+      val result = callHasClient()
+
+      status(result)        shouldBe OK
+      contentAsJson(result) shouldBe Json.obj("exists" -> false)
+    }
+
+    "use the credential id from auth" in {
+      reset(service)
+      when(service.hasClient(any[String], any[String])(any[HeaderCarrier]))
+        .thenReturn(Future.successful(HasClientResponse(exists = true)))
+
+      status(callHasClient()) shouldBe OK
+
+      verify(service).hasClient(eqTo("cred-123"), eqTo(vrn))(any[HeaderCarrier])
+    }
+
+    "return 403 when the user is not an agent" in {
+      reset(service)
+      val nonAgentController = new EuVatCacheController(nonAgentAuthAction, service, appConfig, stubControllerComponents())
+
+      val result = callHasClient(ctrl = nonAgentController)
+
+      status(result) shouldBe FORBIDDEN
+      verify(service, never()).hasClient(any[String], any[String])(any[HeaderCarrier])
+    }
+
+    "return 400 when the VRN is not 9 digits" in {
+      reset(service)
+      Seq("12345678", "1234567890", "GB1234567", "12345678A").foreach { badVrn =>
+        status(callHasClient(badVrn)) shouldBe BAD_REQUEST
+      }
+      verify(service, never()).hasClient(any[String], any[String])(any[HeaderCarrier])
+    }
+
+    "return 500 when the service fails" in {
+      reset(service)
+      when(service.hasClient(any[String], any[String])(any[HeaderCarrier]))
+        .thenReturn(Future.failed(new RuntimeException("Service unavailable")))
+
+      status(callHasClient()) shouldBe INTERNAL_SERVER_ERROR
+    }
+  }
+
 }
