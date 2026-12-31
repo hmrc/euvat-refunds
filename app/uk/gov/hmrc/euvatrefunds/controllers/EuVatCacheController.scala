@@ -60,3 +60,21 @@ class EuVatCacheController @Inject() (
             InternalServerError("Failed to retrieve client list download status")
           }
     }
+
+  def hasClient(vrn: String): Action[AnyContent] =
+    authorise.async { implicit request =>
+      if !request.isAgent then
+        logger.warn(s"[hasClient] non-agent user attempted client authorisation check, credId: ${request.credId}")
+        Future.successful(Forbidden("Agent enrolment required"))
+      else if !vrnPattern.matches(vrn) then Future.successful(BadRequest("Invalid VRN"))
+      else
+        service
+          .hasClient(request.credId, vrn)
+          .map(response => Ok(Json.toJson(response)))
+          .recover { case ex: Exception =>
+            logger.error(s"Error while checking client authorisation for VRN: $vrn", ex)
+            InternalServerError("Failed to check client authorisation")
+          }
+    }
+
+  private val vrnPattern = "^[0-9]{9}$".r

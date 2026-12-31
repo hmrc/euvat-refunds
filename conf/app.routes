@@ -37,5 +37,5 @@ GET       /final-validation/:applicationId                                uk.gov
 GET       /get-application-header/:applicationId                          uk.gov.hmrc.euvatrefunds.controllers.EuVatCandeController.getApplicationHeader(applicationId: Long)
 
 POST      /:applicationId/upscan-callback                                 uk.gov.hmrc.euvatrefunds.controllers.UpscanCallbackController.callback(applicationId: Long)
-
 GET       /client-list-status                                             uk.gov.hmrc.euvatrefunds.controllers.EuVatCacheController.getClientListDownloadStatus
+GET       /agents/has-client/:vrn                                         uk.gov.hmrc.euvatrefunds.controllers.EuVatCacheController.hasClient(vrn: String)

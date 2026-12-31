@@ -19,9 +19,8 @@ package uk.gov.hmrc.euvatrefunds.services
 import com.google.inject.Inject
 import play.api.Configuration
 import uk.gov.hmrc.euvatrefunds.connectors.{EuVatStubsConnector, RdsCacheProxyConnector}
-import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, TraderKnownFactsResponse}
+import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, HasClientResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.http.HeaderCarrier
-
 import scala.concurrent.{ExecutionContext, Future}
 
 class EuVatCacheService @Inject() (
@@ -57,6 +56,14 @@ class EuVatCacheService @Inject() (
         serviceName,
         gracePeriod
       )
+    }
+  }
+
+  def hasClient(credentialId: String, vrn: String)(implicit hc: HeaderCarrier): Future[HasClientResponse] = {
+    if (cacheStubbed) {
+      euVatStubsConnector.hasClient(credentialId, vrn)
+    } else {
+      rdsDatacacheProxyConnector.hasClient(credentialId, vrn)
     }
   }
 

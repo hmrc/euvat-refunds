@@ -25,7 +25,7 @@ import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar
 import play.api.Configuration
 import uk.gov.hmrc.euvatrefunds.connectors.{EuVatStubsConnector, RdsCacheProxyConnector}
-import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, TraderKnownFactsResponse}
+import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, HasClientResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.http.HeaderCarrier
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -368,4 +368,57 @@ class EuVatCacheServiceSpec extends AnyWordSpec with Matchers with MockitoSugar 
       verifyNoInteractions(mockCacheConnector)
     }
   }
+
+  "EuVatCacheService.hasClient" should {
+
+    def serviceWith(stubbed: Boolean, cache: RdsCacheProxyConnector, stubs: EuVatStubsConnector): EuVatCacheService =
+      new EuVatCacheService(
+        cache,
+        stubs,
+        Configuration(ConfigFactory.parseString(s"feature-switch.rds-datacache-stubbed = $stubbed"))
+      )
+
+    "call the rds cache connector when stubbing is disabled" in {
+      val mockCacheConnector = mock[RdsCacheProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+
+      when(mockCacheConnector.hasClient(eqTo("cred-123"), eqTo("123456789"))(any[HeaderCarrier]))
+        .thenReturn(Future.successful(HasClientResponse(exists = true)))
+
+      serviceWith(stubbed = false, mockCacheConnector, mockStubsConnector)
+        .hasClient("cred-123", "123456789")
+        .futureValue shouldBe HasClientResponse(exists = true)
+
+      verifyNoInteractions(mockStubsConnector)
+    }
+
+    "call the stubs connector when stubbing is enabled" in {
+      val mockCacheConnector = mock[RdsCacheProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+
+      when(mockStubsConnector.hasClient(eqTo("cred-123"), eqTo("123456404"))(any[HeaderCarrier]))
+        .thenReturn(Future.successful(HasClientResponse(exists = false)))
+
+      serviceWith(stubbed = true, mockCacheConnector, mockStubsConnector)
+        .hasClient("cred-123", "123456404")
+        .futureValue shouldBe HasClientResponse(exists = false)
+
+      verifyNoInteractions(mockCacheConnector)
+    }
+
+    "propagate a connector failure" in {
+      val mockCacheConnector = mock[RdsCacheProxyConnector]
+      val mockStubsConnector = mock[EuVatStubsConnector]
+      val exception = new RuntimeException("boom")
+
+      when(mockCacheConnector.hasClient(any[String], any[String])(any[HeaderCarrier]))
+        .thenReturn(Future.failed(exception))
+
+      serviceWith(stubbed = false, mockCacheConnector, mockStubsConnector)
+        .hasClient("cred-123", "123456789")
+        .failed
+        .futureValue shouldBe exception
+    }
+  }
+
 }
