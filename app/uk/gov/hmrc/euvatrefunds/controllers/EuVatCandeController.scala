@@ -476,3 +476,16 @@ class EuVatCandeController @Inject() (
           InternalServerError("Failed to retrieve submission date")
         }
     }
+
+  def getApplicationHeader(applicationId: Long): Action[AnyContent] =
+    authorise.async { implicit request =>
+      service
+        .getApplicationHeader(applicationId)
+        .map { response =>
+          Ok(Json.toJson(response))
+        }
+        .recover { case ex: Exception =>
+          logger.error("Error while retrieving application header", ex)
+          InternalServerError("Failed to retrieve application header")
+        }
+    }

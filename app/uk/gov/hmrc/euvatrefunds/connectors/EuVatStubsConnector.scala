@@ -230,3 +230,8 @@ class EuVatStubsConnector @Inject() (
       .put(url"$baseUrl/update-success-response")
       .withBody(Json.toJson(request))
       .execute[UpdateSubmissionSuccessResponse]
+
+  def getApplicationHeader(applicationId: Long)(implicit hc: HeaderCarrier): Future[GetApplicationHeaderResponse] =
+    http
+      .get(url"$baseUrl/get-application-header/$applicationId")
+      .execute[GetApplicationHeaderResponse]
