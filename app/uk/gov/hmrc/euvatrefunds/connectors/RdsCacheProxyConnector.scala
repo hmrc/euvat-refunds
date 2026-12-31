@@ -17,7 +17,8 @@
 package uk.gov.hmrc.euvatrefunds.connectors
 
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
-import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, TraderKnownFactsResponse}
+import uk.gov.hmrc.euvatrefunds.models.requests.ClientSearch
+import uk.gov.hmrc.euvatrefunds.models.responses.{ClientListDownloadStatusResponse, ClientSearchResponse, TraderKnownFactsResponse}
 import uk.gov.hmrc.http.HttpReads.Implicits.*
 import uk.gov.hmrc.http.client.HttpClientV2
 import uk.gov.hmrc.http.{HeaderCarrier, StringContextOps}
@@ -37,6 +38,11 @@ class RdsCacheProxyConnector @Inject() (
     http
       .get(url"$baseUrl/euvat/traders/get-known-facts")
       .execute[TraderKnownFactsResponse]
+
+  def searchClients(search: ClientSearch)(implicit hc: HeaderCarrier): Future[ClientSearchResponse] =
+    http
+      .get(ClientSearchUrl(baseUrl, search))
+      .execute[ClientSearchResponse]
 
   def getClientListDownloadStatus(
     credentialId: String,

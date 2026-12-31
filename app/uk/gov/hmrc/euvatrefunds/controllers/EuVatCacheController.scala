@@ -22,6 +22,7 @@ import play.api.libs.json.Json
 import play.api.mvc.{Action, AnyContent, ControllerComponents}
 import uk.gov.hmrc.euvatrefunds.actions.AuthAction
 import uk.gov.hmrc.euvatrefunds.config.AppConfig
+import uk.gov.hmrc.euvatrefunds.models.requests.ClientSearch
 import uk.gov.hmrc.euvatrefunds.services.EuVatCacheService
 import uk.gov.hmrc.http.UnauthorizedException
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
@@ -36,6 +37,27 @@ class EuVatCacheController @Inject() (
 )(implicit ec: ExecutionContext)
     extends BackendController(cc)
     with Logging:
+
+  def searchClients(name: Option[String], vrn: Option[String], agentRef: Option[String], start: Int, count: Int, order: String): Action[AnyContent] =
+    authorise.async { implicit request =>
+      if !request.isAgent then Future.successful(Forbidden("Agent access required"))
+      else if start < 0 || count <= 0 || !Set("ASC", "DESC").contains(order) then
+        Future.successful(BadRequest(Json.obj("error" -> "start must be non-negative, count must be positive, and order must be ASC or DESC")))
+      else
+        val criteria = List(
+          name.map(value => ClientSearch.Name(value, start, count, order)),
+          vrn.map(ClientSearch.Vrn.apply),
+          agentRef.map(value => ClientSearch.AgentReference(value, start, count, order))
+        ).flatten
+        criteria match
+          case List(search @ ClientSearch.Name(value, _, _, _)) if value.trim.nonEmpty =>
+            service.searchClients(search).map(response => Ok(Json.toJson(response)))
+          case List(search @ ClientSearch.Vrn(value)) if value.trim.nonEmpty =>
+            service.searchClients(search).map(response => Ok(Json.toJson(response)))
+          case List(search @ ClientSearch.AgentReference(value, _, _, _)) if value.trim.nonEmpty =>
+            service.searchClients(search).map(response => Ok(Json.toJson(response)))
+          case _ => Future.successful(BadRequest(Json.obj("error" -> "Provide exactly one non-empty search criterion")))
+    }
 
   def getTraderKnownFacts: Action[AnyContent] =
     authorise.async { implicit request =>

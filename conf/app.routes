@@ -39,3 +39,4 @@ GET       /get-application-header/:applicationId                          uk.gov
 POST      /:applicationId/upscan-callback                                 uk.gov.hmrc.euvatrefunds.controllers.UpscanCallbackController.callback(applicationId: Long)
 
 GET       /client-list-status                                             uk.gov.hmrc.euvatrefunds.controllers.EuVatCacheController.getClientListDownloadStatus
+GET       /agents/client-list/search                                      uk.gov.hmrc.euvatrefunds.controllers.EuVatCacheController.searchClients(name: Option[String], vrn: Option[String], agent_ref: Option[String], start: Int ?= 0, count: Int ?= 30, order: String ?= "ASC")

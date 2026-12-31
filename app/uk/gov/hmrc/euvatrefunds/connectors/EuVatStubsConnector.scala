@@ -51,6 +51,11 @@ class EuVatStubsConnector @Inject() (
       .get(url"$baseUrl/traders/get-known-facts/$vrn")
       .execute[TraderKnownFactsResponse]
 
+  def searchClients(search: ClientSearch)(implicit hc: HeaderCarrier): Future[ClientSearchResponse] =
+    http
+      .get(ClientSearchUrl(baseUrl, search))
+      .execute[ClientSearchResponse]
+
   def getClientListDownloadStatus(
     credentialId: String,
     serviceName: String,
