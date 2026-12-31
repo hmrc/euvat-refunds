@@ -82,6 +82,9 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
   private def callClientListStatusEndpoint(): Future[Result] =
     controller.getClientListDownloadStatus()(FakeRequest(GET, "/client-list-status"))
 
+  private def callKnownFactsByVrnEndpoint(vrn: String): Future[Result] =
+    controller.getTraderKnownFactsByVrn(vrn)(FakeRequest(GET, s"/agents/get-known-facts/$vrn"))
+
   "EuVatCacheController.getKnownFacts" should {
 
     "return 200 with JSON when service returns known facts" in {
@@ -182,6 +185,19 @@ class EuVatCacheControllerSpec extends AnyWordSpec with Matchers with ScalaFutur
 
       val result = callClientListStatusEndpoint()
       status(result) shouldBe INTERNAL_SERVER_ERROR
+    }
+  }
+
+  "EuVatCacheController.getTraderKnownFactsByVrn" should {
+
+    "return 200 with JSON when service returns known facts for the client VRN" in {
+      when(service.retrieveTraderKnownFacts(any())(any()))
+        .thenReturn(Future.successful(facts))
+
+      val result = callKnownFactsByVrnEndpoint("123456789")
+
+      status(result)        shouldBe OK
+      contentAsJson(result) shouldBe Json.toJson(facts)
     }
   }
 }

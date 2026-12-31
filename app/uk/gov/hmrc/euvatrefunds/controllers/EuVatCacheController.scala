@@ -44,6 +44,15 @@ class EuVatCacheController @Inject() (
       }
     }
 
+  def getTraderKnownFactsByVrn(vrn: String): Action[AnyContent] =
+    authorise.async { implicit request =>
+      if !request.isAgent then Future.failed(UnauthorizedException("User is not an agent"))
+      else
+        service.retrieveTraderKnownFacts(vrn).map { response =>
+          Ok(Json.toJson(response))
+        }
+    }
+
   def getClientListDownloadStatus: Action[AnyContent] =
     authorise.async { implicit request =>
       if !request.isAgent then Future.failed(UnauthorizedException("User is not an agent"))
